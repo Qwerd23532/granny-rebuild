@@ -176,7 +176,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  version: '1.1',
+  version: '1.2',
   difficulty: 'normal',
   seed: '',
   size: 'medium',
