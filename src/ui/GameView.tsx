@@ -222,12 +222,18 @@ function Minimap({ game }: { game: Game }) {
   return <canvas ref={ref} className="block" aria-label="План этажа" />;
 }
 
-function TouchControls({ game }: { game: Game }) {
+function TouchControls({ game, settings }: { game: Game; settings: Settings }) {
   const stick = useRef<{ id: number; x: number; y: number } | null>(null);
   const lookP = useRef<{ id: number; x: number; y: number } | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
-  const tb = 'pointer-events-auto grid size-12 place-items-center rounded-full border-2 border-ink bg-linen/85 text-[11px] font-bold shadow-[2px_2px_0_#3a1e24] active:bg-sun select-none touch-none';
+  const layout = settings.touchLayout;
   const stop = () => { stick.current = null; game.setMove(0, 0); game.setRun(false); setKnob({ x: 0, y: 0 }); };
+  const buttonStyle = (item: typeof layout.leftClick) => ({
+    position: 'absolute' as const, left: item.x + '%', top: item.y + '%',
+    width: item.size, height: item.size, opacity: item.opacity,
+    touchAction: 'none' as const,
+  });
+  const buttonClass = 'pointer-events-auto grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-ink bg-linen text-xs font-black text-ink shadow-[2px_2px_0_#3a1e24] active:bg-sun select-none';
   return (
     <div className="pointer-events-none absolute inset-0 z-20 select-none">
       <div className="pointer-events-auto absolute bottom-0 right-0 top-0 w-1/2 touch-none"
@@ -239,32 +245,28 @@ function TouchControls({ game }: { game: Game }) {
           l.x = e.clientX; l.y = e.clientY;
         }}
         onPointerUp={() => { lookP.current = null; }} onPointerCancel={() => { lookP.current = null; }} />
-      <div className="pointer-events-auto absolute bottom-6 left-6 grid size-32 touch-none place-items-center rounded-full border-2 border-ink/70 bg-linen/40"
-        onPointerDown={(e) => { stick.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); }}
+      <div className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-2 border-ink/70 bg-linen/40"
+        style={{ left: layout.joystick.x + '%', top: layout.joystick.y + '%', width: layout.joystick.size, height: layout.joystick.size, opacity: layout.joystick.opacity, touchAction: 'none' }}
+        onPointerDown={(e) => { const r = e.currentTarget.getBoundingClientRect(); stick.current = { id: e.pointerId, x: r.left + r.width / 2, y: r.top + r.height / 2 }; e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => {
-          const s = stick.current;
-          if (!s || s.id !== e.pointerId) return;
-          let dx = (e.clientX - s.x) / 48, dy = (e.clientY - s.y) / 48;
-          const l = Math.hypot(dx, dy);
-          if (l > 1) { dx /= l; dy /= l; }
+          const p = stick.current;
+          if (!p || p.id !== e.pointerId) return;
+          let dx = (e.clientX - p.x) / (layout.joystick.size * 0.34), dy = (e.clientY - p.y) / (layout.joystick.size * 0.34);
+          const length = Math.hypot(dx, dy);
+          if (length > 1) { dx /= length; dy /= length; }
           game.setMove(dx, dy);
-          game.setRun(l > 1.35);
-          setKnob({ x: dx * 40, y: dy * 40 });
+          game.setRun(length > 1.35);
+          setKnob({ x: dx * layout.joystick.size * 0.28, y: dy * layout.joystick.size * 0.28 });
         }}
         onPointerUp={stop} onPointerCancel={stop}>
-        <div className="size-12 rounded-full border-2 border-ink bg-jam/85" style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} />
+        <div className="absolute left-1/2 top-1/2 size-[36%] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-jam/90"
+          style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }} />
       </div>
-      <div className="absolute bottom-5 right-4 grid grid-cols-3 gap-2">
-        <button type="button" className={tb} onClick={() => game.toggleFlash()} aria-label="Фонарик">Свет</button>
-
-        <button type="button" className={tb} onClick={() => game.pause()} aria-label="Пауза">II</button>
-        <button type="button" className={tb} onClick={() => game.toggleCrouch()} aria-label="Присесть">Сесть</button>
-        <button type="button" className={tb} onClick={() => game.useSelected()} aria-label="Применить выбранное в руке (ПКМ)">Рука</button>
-        <button type="button" className={`${tb} !bg-jam !text-sm !text-linen`} onClick={() => game.interact()} aria-label="Действие (ЛКМ)">ЛКМ</button>
-        <span />
-        <button type="button" className={tb} onPointerDown={() => game.setHold(true)} onPointerUp={() => game.setHold(false)} onPointerLeave={() => game.setHold(false)} aria-label="Удерживать для капкана">Держ</button>
-        <span />
-      </div>
+      <button type="button" className={buttonClass} style={buttonStyle(layout.leftClick)} onPointerDown={(e) => { e.stopPropagation(); game.interact(); }} aria-label="Левая кнопка мыши">ЛКМ</button>
+      <button type="button" className={buttonClass} style={buttonStyle(layout.rightClick)} onPointerDown={(e) => { e.stopPropagation(); game.useSelected(); }} aria-label="Правая кнопка мыши">ПКМ</button>
+      <button type="button" className={buttonClass} style={buttonStyle(layout.crouch)} onPointerDown={(e) => { e.stopPropagation(); game.toggleCrouch(); }} aria-label="Присесть">Сесть</button>
+      <button type="button" className="pointer-events-auto absolute right-4 top-4 grid size-11 place-items-center rounded-full border-2 border-ink bg-linen/85 font-bold text-ink shadow" onClick={() => game.pause()} aria-label="Пауза">Ⅱ</button>
+      <button type="button" className="pointer-events-auto absolute right-4 top-16 grid size-11 place-items-center rounded-full border-2 border-ink bg-linen/85 text-[10px] font-bold text-ink shadow" onClick={() => game.toggleFlash()} aria-label="Фонарик">Свет</button>
     </div>
   );
 }
@@ -552,7 +554,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
             </div>
           )}
 
-          {touch && playing && <TouchControls game={game} />}
+          {touch && playing && <TouchControls game={game} settings={settings} />}
 
           {ph === 'scare' && (
             <div className="pointer-events-none absolute inset-0 z-20">
