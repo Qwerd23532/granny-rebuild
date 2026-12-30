@@ -103,7 +103,7 @@ export class Granny {
     if (this.isGrandpa) { this.buildGrandpaModel(); return; }
     const L = (c: number, o: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
     const skin = L(0xf0c7ad), dress = L(0x9460b0), apron = L(0xfff4e6), scarf = L(0xd6334c, { side: THREE.DoubleSide });
-    const dark = L(0x3a2f35), wood = L(0xd9a86a), slipper = L(0xf08aa8), white = L(0xffffff), hair = L(0xdcdce4);
+    const dark = L(0x3a2f35), wood = L(0xd9a86a), white = L(0xffffff), hair = L(0xdcdce4);
     const add = (p: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
       const mesh = new THREE.Mesh(g, m);
       mesh.position.set(x, y, z);
@@ -157,8 +157,8 @@ export class Granny {
     add(pin, new THREE.CylinderGeometry(0.038, 0.038, 0.4, 10), wood, 0, 0.15, 0);
     add(pin, new THREE.CylinderGeometry(0.016, 0.016, 0.62, 6), wood, 0, 0.15, 0);
     this.armR.add(pin);
-    this.footL = add(b, new THREE.BoxGeometry(0.12, 0.07, 0.24), slipper, -0.1, 0.035, 0.05);
-    this.footR = add(b, new THREE.BoxGeometry(0.12, 0.07, 0.24), slipper, 0.1, 0.035, 0.05);
+    this.footL = add(b, new THREE.BoxGeometry(0.12, 0.07, 0.24), dark, -0.1, 0.035, 0.05);
+    this.footR = add(b, new THREE.BoxGeometry(0.12, 0.07, 0.24), dark, 0.1, 0.035, 0.05);
     this.group.add(b);
   }
 
