@@ -27,7 +27,7 @@ const CONTROLS: [string, string][] = [
 
 function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex min-h-[40px] cursor-pointer items-start gap-2.5 rounded-lg border-2 border-ink/20 bg-white/60 px-3 py-2 text-sm font-medium hover:bg-white">
+    <label className="flex min-h-[40px] cursor-pointer items-start gap-2.5 rounded-lg border-2 border-ink/20 bg-white/60 px-3 py-2 text-sm font-medium hover:bg-linen-dark">
       <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-jam" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>
         <span className="font-bold">{label}</span>
@@ -48,7 +48,7 @@ export function SettingsFields({ settings, onChange, inGame = false }: { setting
               const on = settings.version === v;
               return (
                 <button key={v} type="button" role="radio" aria-checked={on} onClick={() => onChange({ ...settings, version: v })}
-                  className={`min-h-[48px] rounded-lg border-2 border-ink px-2.5 py-1.5 text-left text-sm font-bold leading-tight transition-colors ${on ? 'bg-jam text-linen shadow-[2px_2px_0_#3a1e24]' : 'bg-white/70 hover:bg-white'}`}>
+                  className={`min-h-[48px] rounded-lg border-2 border-ink px-2.5 py-1.5 text-left text-sm font-bold leading-tight transition-colors ${on ? 'bg-jam text-linen shadow-[2px_2px_0_#3a1e24]' : 'bg-white/70 hover:bg-linen-dark'}`}>
                   Версия {v}
                   <span className={`mt-0.5 block text-[11px] font-medium ${on ? 'text-linen/85' : 'text-ink-soft'}`}>{desc}</span>
                 </button>
@@ -57,7 +57,6 @@ export function SettingsFields({ settings, onChange, inGame = false }: { setting
           </div>
         </fieldset>
       )}
-      <Toggle label="Темнота" hint="Почти кромешная ночь: фонарик (F) светит неглубоко и иногда барахлит." checked={settings.dark} onChange={(v) => onChange({ ...settings, dark: v })} />
       <label className="grid gap-1 text-sm font-medium">
         <span className="flex justify-between"><span>Чувствительность мыши</span><span className="tabular-nums text-ink-soft">{settings.sens.toFixed(1)}×</span></span>
         <input className="range" type="range" min={0.3} max={2.5} step={0.1} value={settings.sens}
@@ -68,8 +67,6 @@ export function SettingsFields({ settings, onChange, inGame = false }: { setting
         <input className="range" type="range" min={0} max={1} step={0.05} value={settings.volume}
           onChange={(e) => onChange({ ...settings, volume: Number(e.target.value) })} />
       </label>
-      <Toggle label="Бабка" hint="Снять галочку — и бабули не будет на любой сложности. Дом останется с замками, капканов не будет." checked={settings.granny} onChange={(v) => onChange({ ...settings, granny: v })} />
-      <Toggle label="Второй враг — дед" hint="Медленнее бабки, глухой, но видит далеко и стреляет из дробовика. Дробь не проходит сквозь стены и закрытые двери." checked={settings.grandpa} onChange={(v) => onChange({ ...settings, grandpa: v })} />
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
         <label className="flex min-h-[32px] items-center gap-2">
           <input type="checkbox" className="size-5 accent-jam" checked={settings.voice} onChange={(e) => onChange({ ...settings, voice: e.target.checked })} />
@@ -88,7 +85,7 @@ export default function Menu({ settings, onChange, onPlay }: Props) {
   const [tab, setTab] = useState<'none' | 'how' | 'opts'>('none');
   const diff = DIFFICULTIES[settings.difficulty];
   const size = SIZES[settings.size];
-  const seg = (on: boolean) => `min-h-[48px] rounded-lg border-2 border-ink px-2 py-1.5 text-center text-sm font-bold leading-tight transition-colors ${on ? 'bg-jam text-linen shadow-[2px_2px_0_#3a1e24]' : 'bg-white/70 hover:bg-white'}`;
+  const seg = (on: boolean) => `min-h-[48px] rounded-lg border-2 border-ink px-2 py-1.5 text-center text-sm font-bold leading-tight transition-colors ${on ? 'bg-jam text-linen shadow-[2px_2px_0_#3a1e24]' : 'bg-white/70 hover:bg-linen-dark'}`;
   const sub = (on: boolean) => `mt-0.5 block text-[11px] font-medium ${on ? 'text-linen/85' : 'text-ink-soft'}`;
 
   return (
