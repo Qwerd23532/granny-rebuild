@@ -267,7 +267,7 @@ export class Granny {
     this.hasTarget = true;
     const h = this.w.house;
     const from = this.cellNow, to = this.cell(x, z);
-    const { dist, prev } = bfs(h, from, 'granny', to);
+    const { dist, prev } = bfs(h, from, 'granny', to, this.w.version === '1.2' && this.w.diff.id === 'extreme');
     let goal = to;
     this.exact = true;
     if (dist[to] < 0) {
