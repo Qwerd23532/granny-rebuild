@@ -182,6 +182,8 @@ export class Game {
   private locoDone = new Set<ItemKind>();
   private locoEsc = false;
   private secretWon = false;
+  private puzzleNoteFound = false;
+  private safeOpened = false;
   private locoWhistled = false;
   private outdoors = false;
   private visitedSecretLevels = new Set<number>();
@@ -788,6 +790,8 @@ export class Game {
       case 'books': return { text: null, can: true, silent: true };
       case 'rug': return { text: null, can: true, silent: true };
       case 'torch': return { text: 'Потянуть опущенный факел — открыть тайный проход', can: true };
+      case 'codeNote': return { text: 'Прочитать записку с кодом сейфа', can: true };
+      case 'codeSafe': return { text: this.safeOpened ? 'Сейф уже открыт' : this.puzzleNoteFound ? 'Ввести код с найденной записки' : 'Сейф заперт. Сначала найди записку с кодом', can: !this.safeOpened && this.puzzleNoteFound };
       case 'tv': return { text: 'Включить телевизор погромче', can: true };
       case 'link': return this.linkPrompt(t.ref as Link, t.end as string);
       case 'exit': return this.exitPrompt(t.ref as ExitDef);
@@ -845,6 +849,32 @@ export class Game {
         if (fresh) this.selectKind(it.kind);
         this.sound.pickup();
         this.say0(`Подобрано: ${ITEM_INFO[it.kind].name}${PICKUP_HINT[it.kind] ?? ''}`);
+        break;
+      }
+      case 'codeNote': {
+        const q = t.ref as { code: string };
+        this.puzzleNoteFound = true;
+        this.sound.paper();
+        this.say0(`На записке написано: код от сейфа — ${q.code}. Запомни его!`);
+        break;
+      }
+      case 'codeSafe': {
+        const q = t.ref as { code: string };
+        if (this.safeOpened) break;
+        if (!this.puzzleNoteFound) { this.say0('Сейф не открыть без кода. Найди записку.'); break; }
+        const entered = window.prompt('Сейф темницы. Введи четырёхзначный код:');
+        if (entered === null) break;
+        if (entered.trim() !== q.code) {
+          this.sound.rattle();
+          this.say0('Неверный код. Сейф не поддался.');
+          break;
+        }
+        this.safeOpened = true;
+        const hit = this.built.picks.find((m) => m.userData.kind === 'codeSafe' && m.userData.ref === q);
+        if (hit) hit.userData.enabled = false;
+        if (!this.has('chestkey')) this.give('chestkey');
+        this.sound.unlock();
+        this.say0('Сейф открыт! Внутри лежит ключ от старого сундука.');
         break;
       }
       case 'torch': {
