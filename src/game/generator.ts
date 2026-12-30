@@ -1236,6 +1236,12 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
     }
   }
 
+  // Один факел в темнице установлен ниже остальных и служит скрытой рукоятью.
+  if (treasuryRoom) {
+    const leverTorch = decor.find((d) => d.kind === 'torch' && d.room === treasuryRoom.parent);
+    if (leverTorch) leverTorch.link = treasuryRoom.id;
+  }
+
   // --- места для предметов ---
   interface Spot { x: number; y: number; z: number; room: number; furn: number; hidden: boolean; used: boolean }
   const spots: Spot[] = [];
