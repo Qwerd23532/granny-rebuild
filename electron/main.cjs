@@ -5,6 +5,8 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
+    title: 'Granny Rebuild',
+    icon: path.join(__dirname, '..', 'build', 'icon.ico'),
     minWidth: 960,
     minHeight: 640,
     show: false,
