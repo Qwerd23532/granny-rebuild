@@ -348,6 +348,24 @@ export function buildHouse(house: House, easy: boolean): Built {
     parent.add(g);
     return g;
   };
+  // Секретная сокровищница: кодовый сейф и отдельная записка с подсказкой.
+  if (house.puzzle) {
+    const q = house.puzzle;
+    const safe = group(roomDyn[q.safeRoom], (b) => {
+      b.box('flat', 0x34383d, q.safeX, 0.72, q.safeZ, 0.92, 1.35, 0.62, null, false);
+      b.box('wood', 0x5b4634, q.safeX, 0.72, q.safeZ + 0.325, 0.78, 1.18, 0.045, null, false);
+      b.cyl('flat', 0xd5b45e, q.safeX, 0.75, q.safeZ + 0.36, 0.09, 0.09, 0.05, null, 12, false);
+      b.box('glow', 0x8e2525, q.safeX, 1.15, q.safeZ + 0.36, 0.22, 0.08, 0.025, null, false);
+    });
+    const safePick = addPick(safe, new THREE.BoxGeometry(1.05, 1.5, 0.8), { kind: 'codeSafe', ref: q });
+    safePick.position.set(q.safeX, 0.76, q.safeZ);
+    const note = group(roomDyn[q.noteRoom], (b) => {
+      b.box('flat', 0xd8c79c, q.noteX, q.noteY + 0.025, q.noteZ, 0.38, 0.035, 0.27, null, false);
+      b.box('wood', 0x4a3828, q.noteX, q.noteY + 0.047, q.noteZ, 0.28, 0.008, 0.018, null, false);
+    });
+    const notePick = addPick(note, new THREE.BoxGeometry(0.48, 0.16, 0.36), { kind: 'codeNote', ref: q });
+    notePick.position.set(q.noteX, q.noteY + 0.08, q.noteZ);
+  }
   const tri = (b: Batch, mat: string, color: number, p: number[]) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3));
