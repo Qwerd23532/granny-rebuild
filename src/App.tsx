@@ -11,7 +11,7 @@ function load(): Settings {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const saved = JSON.parse(raw);
-      const s = { ...DEFAULT_SETTINGS, ...saved, controls: { ...DEFAULT_SETTINGS.controls, ...(saved.controls || {}) }, touchLayout: { ...DEFAULT_SETTINGS.touchLayout, ...(saved.touchLayout || {}) } } as Settings;
+      const s = { ...DEFAULT_SETTINGS, ...saved, controls: { ...DEFAULT_SETTINGS.controls, ...(saved.controls || {}) }, touchLayout: { ...DEFAULT_SETTINGS.touchLayout, ...(saved.touchLayout || {}), joystick: { ...DEFAULT_SETTINGS.touchLayout.joystick, ...(saved.touchLayout?.joystick || {}) }, leftClick: { ...DEFAULT_SETTINGS.touchLayout.leftClick, ...(saved.touchLayout?.leftClick || {}) }, rightClick: { ...DEFAULT_SETTINGS.touchLayout.rightClick, ...(saved.touchLayout?.rightClick || {}) }, crouch: { ...DEFAULT_SETTINGS.touchLayout.crouch, ...(saved.touchLayout?.crouch || {}) } } } as Settings;
       if (!DIFFICULTIES[s.difficulty]) s.difficulty = 'normal';
       if (!SIZES[s.size]) s.size = 'medium';
       if (s.version !== '1.0' && s.version !== '1.1' && s.version !== '1.2') s.version = '1.2';
