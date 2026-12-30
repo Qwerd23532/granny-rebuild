@@ -315,7 +315,7 @@ export function edgePass(e: Edge | undefined, who: 'player' | 'granny'): boolean
 }
 
 /** Поиск в ширину по клеткам (бабка ходит только по лестницам между этажами) */
-export function bfs(house: House, from: number, who: 'player' | 'granny', goal = -1) {
+export function bfs(house: House, from: number, who: 'player' | 'granny', goal = -1, allowGrannyHatches = false) {
   const n = house.w * house.h;
   const dist = new Int16Array(n).fill(-1);
   const prev = new Int16Array(n).fill(-1);
@@ -338,7 +338,7 @@ export function bfs(house: House, from: number, who: 'player' | 'granny', goal =
     }
     const ls = house.linkAt.get(c);
     if (ls) for (const l of ls) {
-      if (who === 'granny' && l.kind !== 'stairs') continue;
+      if (who === 'granny' && l.kind !== 'stairs' && !(allowGrannyHatches && l.kind === 'hatch')) continue;
       const ni = l.a === c ? l.b : l.a;
       if (dist[ni] >= 0) continue;
       dist[ni] = dist[c] + 1;
