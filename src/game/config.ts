@@ -56,7 +56,7 @@ export const DIFFICULTIES: Record<DifficultyId, Difficulty> = {
     checkHide: 0.35, creak: 0.09, hunt: 0.4, jams: 3, bolts: 3, stun: 8,
   },
   extreme: {
-    id: 'extreme', name: 'Экстрим', desc: 'Один день. Бабуля бегает быстрее тебя, а оглушение держится всего 6 секунд.',
+    id: 'extreme', name: 'Кошмар', desc: 'Один день. Бабуля быстрее тебя, пролезает через люки и оглушение держится всего 6 секунд.',
     granny: true, days: 1, locks: 4, exitItems: 4, secretRooms: 2, extra: 4,
     grannyWalk: 2.9, grannyChase: 5.25, viewDist: 18, hearing: 1.6, loseTime: 6, detectRate: 4,
     checkHide: 0.6, creak: 0.12, hunt: 0.55, jams: 2, bolts: 3, stun: 6,
