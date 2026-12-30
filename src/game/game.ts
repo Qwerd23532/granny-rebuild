@@ -787,6 +787,7 @@ export class Game {
       }
       case 'books': return { text: null, can: true, silent: true };
       case 'rug': return { text: null, can: true, silent: true };
+      case 'torch': return { text: 'Потянуть опущенный факел — открыть тайный проход', can: true };
       case 'tv': return { text: 'Включить телевизор погромче', can: true };
       case 'link': return this.linkPrompt(t.ref as Link, t.end as string);
       case 'exit': return this.exitPrompt(t.ref as ExitDef);
@@ -844,6 +845,23 @@ export class Game {
         if (fresh) this.selectKind(it.kind);
         this.sound.pickup();
         this.say0(`Подобрано: ${ITEM_INFO[it.kind].name}${PICKUP_HINT[it.kind] ?? ''}`);
+        break;
+      }
+      case 'torch': {
+        const d = t.ref as { link?: number };
+        if (d.link === undefined) break;
+        const room = this.house.rooms[d.link];
+        const edge = room ? this.house.edges.get(room.parentEdge) : undefined;
+        if (!edge) break;
+        const fr = edgeFrame(edge);
+        const side = (p.x - fr.x) * fr.nx + (p.z - fr.z) * fr.nz > 0 ? 1 : -1;
+        if (edge.open) this.closeEdge(edge);
+        else {
+          this.openEdge(edge, side, false);
+          room.visited = true;
+          this.sound.unlock();
+          this.say0('Факел опустился. За стеной открылся проход в сокровищницу!');
+        }
         break;
       }
       case 'door': {
