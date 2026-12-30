@@ -28,6 +28,7 @@ jobs:
       - name: Install desktop packaging tools
         run: npm install --no-save --package-lock=false electron@35.7.5 electron-builder@26.0.12 sharp@0.33.5 png-to-ico@2.0.1
 
+      # Convert the embedded source artwork into a full-size Windows ICO.
       - name: Prepare Windows icon
         run: node scripts/prepare-icon.mjs
 
