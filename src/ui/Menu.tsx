@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ControlMap, DEFAULT_CONTROLS, DIFFICULTIES, DIFF_ORDER, SIZES, SIZE_ORDER, Settings } from '../game/config';
+import { ControlMap, DEFAULT_CONTROLS, DEFAULT_TOUCH_LAYOUT, DIFFICULTIES, DIFF_ORDER, SIZES, SIZE_ORDER, Settings } from '../game/config';
 import { randomSeedName } from '../game/rng';
 import { DiceIcon } from './Icons';
 import art from '../assets/menu.jpg';
@@ -137,6 +137,38 @@ function ControlsModal({ settings, onChange, onClose }: { settings: Settings; on
   );
 }
 
+function MobileControlsEditor({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
+  const [open, setOpen] = useState(false);
+  const items = [['joystick', 'Джойстик'], ['leftClick', 'ЛКМ'], ['rightClick', 'ПКМ'], ['crouch', 'Присесть']] as const;
+  const update = (key: typeof items[number][0], field: 'x' | 'y' | 'size' | 'opacity', value: number) => {
+    onChange({ ...settings, touchLayout: { ...settings.touchLayout, [key]: { ...settings.touchLayout[key], [field]: value } } });
+  };
+  return <div className="grid gap-2 rounded-xl border-2 border-ink/25 bg-white/50 p-3">
+    <button type="button" className="btn !min-h-[42px]" onClick={() => setOpen(v => !v)} aria-expanded={open}>
+      {open ? 'Скрыть настройку кнопок' : 'Расположение и вид кнопок'}
+    </button>
+    {open && <>
+      <p className="text-xs text-ink-soft">X — положение слева направо, Y — сверху вниз. Настройки сохраняются автоматически.</p>
+      {items.map(([key, label]) => {
+        const value = settings.touchLayout[key];
+        return <fieldset key={key} className="grid gap-1.5 rounded-lg border border-ink/20 bg-linen/70 p-2">
+          <legend className="px-1 text-sm font-bold">{label}</legend>
+          {([
+            ['x', 'Положение X', 0, 94, 1],
+            ['y', 'Положение Y', 0, 92, 1],
+            ['size', 'Размер', 44, 190, 2],
+            ['opacity', 'Прозрачность', 0.15, 1, 0.05],
+          ] as const).map(([field, title, min, max, step]) => <label key={field} className="grid gap-0.5 text-xs">
+            <span className="flex justify-between"><span>{title}</span><b>{field === 'opacity' ? Math.round(value.opacity * 100) + '%' : value[field]}</b></span>
+            <input className="range" type="range" min={min} max={max} step={step} value={value[field]} onChange={e => update(key, field, Number(e.target.value))} />
+          </label>)}
+        </fieldset>;
+      })}
+      <button type="button" className="btn !min-h-[38px] text-xs" onClick={() => onChange({ ...settings, touchLayout: DEFAULT_TOUCH_LAYOUT })}>Сбросить расположение</button>
+    </>}
+  </div>;
+}
+
 export function SettingsFields({ settings, onChange, inGame = false }: { settings: Settings; onChange: (s: Settings) => void; inGame?: boolean }) {
   const [keysOpen, setKeysOpen] = useState(false);
   return (
@@ -185,7 +217,7 @@ export function SettingsFields({ settings, onChange, inGame = false }: { setting
           Окно побегов на экране
         </label>
       </div>
-      <button type="button" className="btn !min-h-[44px] text-sm" onClick={() => setKeysOpen(true)}>Настройка клавиш</button>
+      {typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? <MobileControlsEditor settings={settings} onChange={onChange} /> : <button type="button" className="btn !min-h-[44px] text-sm" onClick={() => setKeysOpen(true)}>Настройка клавиш</button>}
       {keysOpen && <ControlsModal settings={settings} onChange={onChange} onClose={() => setKeysOpen(false)} />}
     </div>
   );
