@@ -365,7 +365,7 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
   addLevel('base', 'Подвал', size.wb, size.hb, -FLOOR_Y);
   if (full) {
     addLevel('attic', 'Чердак', 7, 5, (floor2 ? 2 : 1) * FLOOR_Y);
-    addLevel('dungeon', 'Темница', 6, 5, -2.2 * FLOOR_Y);
+    addLevel('dungeon', 'Темница', 8, 5, -2.2 * FLOOR_Y);
     addLevel('vault', 'Хранилище варенья', 6, 5, -1.6 * FLOOR_Y);
     addLevel('station', 'Заброшенная станция', 14, 9, -3.6 * FLOOR_Y);
   }
@@ -448,6 +448,9 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
       addD(0, 2, 6, 1, true, 'Каменный коридор');
       addD(0, 3, 3, 2, false, 'Пост стражи');
       addD(3, 3, 3, 2, false, 'Сырой склеп');
+      addD(6, 0, 2, 2, false, 'Запечатанная сокровищница');
+      addD(6, 2, 2, 1, true, 'Узкий лаз');
+      addD(6, 3, 2, 2, false, 'Склеп смотрителя');
       continue;
     }
     const r = L.h >= 6 ? rng.int(2, L.h - 3) : rng.int(1, Math.max(1, L.h - 2));
