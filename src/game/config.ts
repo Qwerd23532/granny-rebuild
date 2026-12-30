@@ -179,7 +179,28 @@ export const DEFAULT_CONTROLS: ControlMap = {
   interact: 'KeyE', use: 'KeyR', crouch: 'KeyC', flashlight: 'KeyF', sprint: 'ShiftLeft', map: 'KeyM', pause: 'Escape',
 };
 
+export interface TouchControlLayout {
+  x: number;
+  y: number;
+  size: number;
+  opacity: number;
+}
+export interface TouchLayout {
+  joystick: TouchControlLayout;
+  leftClick: TouchControlLayout;
+  rightClick: TouchControlLayout;
+  crouch: TouchControlLayout;
+}
+
+export const DEFAULT_TOUCH_LAYOUT: TouchLayout = {
+  joystick: { x: 5, y: 68, size: 132, opacity: 0.48 },
+  leftClick: { x: 79, y: 75, size: 62, opacity: 0.88 },
+  rightClick: { x: 88, y: 59, size: 62, opacity: 0.88 },
+  crouch: { x: 70, y: 59, size: 62, opacity: 0.88 },
+};
+
 export interface Settings {
+  touchLayout: TouchLayout;
   version: VersionId;
   difficulty: DifficultyId;
   seed: string;
@@ -211,4 +232,5 @@ export const DEFAULT_SETTINGS: Settings = {
   minimap: true,
   routesHud: true,
   controls: DEFAULT_CONTROLS,
+  touchLayout: DEFAULT_TOUCH_LAYOUT,
 };
