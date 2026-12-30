@@ -1,0 +1,6 @@
+{
+  "appId": "com.qwerd.grannyrebuild",
+  "appName": "Granny Rebuild",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
