@@ -14,7 +14,7 @@ function load(): Settings {
       const s = { ...DEFAULT_SETTINGS, ...saved, controls: { ...DEFAULT_SETTINGS.controls, ...(saved.controls || {}) } } as Settings;
       if (!DIFFICULTIES[s.difficulty]) s.difficulty = 'normal';
       if (!SIZES[s.size]) s.size = 'medium';
-      if (s.version !== '1.0' && s.version !== '1.1' && s.version !== '1.2') s.version = '1.1';
+      if (s.version !== '1.0' && s.version !== '1.1' && s.version !== '1.2') s.version = '1.2';
       s.grandpa = !!s.grandpa;
       s.granny = s.granny !== false;
       return s;

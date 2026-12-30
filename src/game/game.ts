@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { CS, WH, DIFFICULTIES, SIZES, Difficulty, ITEM_INFO, ItemKind, Settings, ROUTES, ROUTE_ORDER, RouteId, LOUD_ITEMS } from './config';
+import { CS, WH, DIFFICULTIES, SIZES, Difficulty, ITEM_INFO, ItemKind, Settings, ROUTES, ROUTE_ORDER, ROUTE_ORDER_11, ROUTE_ORDER_12, RouteId, LOUD_ITEMS } from './config';
 import { generateHouse, House, Edge, Furn, Item, edgeFrame, DIRS, edgeOf, ExitDef, Link, bfs } from './generator';
-import { buildHouse, Built, makeItemMesh } from './builder';
+import { buildHouse, Built, makeItemMesh, makeJamRemainsMesh } from './builder';
+import { buildDog } from './furniture';
 import { setTextureQuality } from './textures';
 import { Granny, LINES, LineKind, GrannyWorld } from './granny';
 import { Physics } from './physics';
 import { Sound } from './audio';
 
-export type Phase = 'intro' | 'playing' | 'paused' | 'scare' | 'caught' | 'escape' | 'won' | 'lost';
+export type Phase = 'intro' | 'playing' | 'paused' | 'safe' | 'note' | 'scare' | 'caught' | 'escape' | 'won' | 'lost';
 
 export interface HudState {
   phase: Phase;
@@ -54,13 +55,40 @@ export interface HudState {
   trapCaught: boolean;
   trapProgress: number;
   secretWon: boolean;
+  raftWon: boolean;
+  dogState: 'none' | 'patrol' | 'chase' | 'to_jam' | 'eating';
+  dogJamLeft: number;
+  safeOpened: boolean;
+  hasSafeNote: boolean;
 }
 
 interface TrapObj { id: number; x: number; z: number; lv: number; armed: boolean; done: boolean; group: THREE.Group; pick: THREE.Mesh; jawL: THREE.Object3D; jawR: THREE.Object3D; openT: number }
+interface JamDrop { x: number; z: number; lv: number; ttl: number; eaten: boolean; mesh: THREE.Object3D }
+interface DogObj {
+  group: THREE.Group;
+  head: THREE.Object3D;
+  tail: THREE.Object3D;
+  legs: THREE.Object3D[];
+  x: number;
+  z: number;
+  yaw: number;
+  level: number;
+  homeX: number;
+  homeZ: number;
+  state: 'patrol' | 'chase' | 'to_jam' | 'eating';
+  jamTarget: JamDrop | null;
+  eatT: number;
+  barkCd: number;
+  eatSndCd: number;
+  patrolX: number;
+  patrolZ: number;
+  patrolWait: number;
+  phase: number;
+}
 
 const FNAME: Record<string, string> = {
   nightstand: 'тумбочку', dresser: 'комод', counter: 'ящик стола', fridge: 'холодильник', chest: 'сундук', desk: 'ящик стола',
-  workbench: 'ящик верстака',
+  workbench: 'ящик верстака', safe: 'сейф',
 };
 const EMPTY = ['Пусто. Только нафталин.', 'Носки. Вязаные. Колючие.', 'Старые квитанции за свет.', 'Пусто.', 'Пакет с пакетами.', 'Пуговицы. Сотни пуговиц.', 'Ржавые гвозди и изолента.'];
 const EMPTY_FRIDGE = ['Холодец. Он смотрит на тебя.', 'Кастрюля борща на неделю.', 'Только маринованные огурцы.'];
@@ -79,7 +107,12 @@ const PICKUP_HINT: Partial<Record<ItemKind, string>> = {
   loco_key: ' — ключ, которым заводят паровоз',
   regulator: ' — рычаг, без которого паровоз не тронется',
   depot_key: ' — отпирает запертый люк (ЛКМ, ключ в руке)',
-  shovel: ' — раскапывает грядки во дворе (ЛКМ)',
+  shovel: ' — раскапывает грядки во дворе и кучи земли в канализации (ЛКМ)',
+  safe_note: ' — пароль для сейфа в темнице (читается на месте, в инвентарь не берётся)',
+  raft_planks: ' — доски для настила недостроенного плота в канализации',
+  raft_rope: ' — канат, чтобы стянуть брёвна плота',
+  raft_sail: ' — парус для плота на подземной реке',
+  sewer_key: ' — отпирает замок люка в потайной комнате темницы (ЛКМ, ключ в руке)',
 };
 const GPA_LINES: Partial<Record<LineKind, string[]>> = {
   spot: ['Стоять, шельма!', 'Вот и попался, голубчик.', 'Сбился с дорожки — сейчас я тебя найду.', 'А ты шустрый.'],
@@ -140,7 +173,7 @@ export class Game {
   private inv: ItemKind[] = [];
   private order: ItemKind[] = [];
   private sel = 0;
-  private exitDone: Record<RouteId, Set<ItemKind>> = { door: new Set(), car: new Set(), tunnel: new Set() };
+  private exitDone: Record<RouteId, Set<ItemKind>> = { door: new Set(), car: new Set(), tunnel: new Set(), train: new Set(), raft: new Set() };
   private escDef: ExitDef | null = null;
   private escV = 0;
   private wonRoute: RouteId | null = null;
@@ -154,6 +187,8 @@ export class Game {
   private subT = 0;
   private catchLine = '';
   private scareEnemy: Granny;
+  private dogScare = false;
+  private safeNoteKnown = false;
   private noiseLevel = 0;
   private hudT = 0;
   private hbT = 0;
@@ -166,10 +201,9 @@ export class Game {
   private fadeId = 0;
   private roomName = '';
   private thrown: { mesh: THREE.Object3D; t: number; fx: number; fy: number; fz: number; tx: number; tz: number; lv: number }[] = [];
-  private dogActor: THREE.Group | null = null;
-  private dogLevel = -1;
-  private dogDistraction: { x: number; z: number; t: number } | null = null;
-  private dogClock = 0;
+  private jamDrops: JamDrop[] = [];
+  private dog: DogObj | null = null;
+  private dogSlowT = 0;
   private bolts: { mesh: THREE.Object3D; from: THREE.Vector3; dir: THREE.Vector3; range: number; t: number; hit: boolean }[] = [];
   private pellets: { line: THREE.Line; t: number }[] = [];
   private traps: TrapObj[] = [];
@@ -181,6 +215,7 @@ export class Game {
   private wellT = 0;
   private locoDone = new Set<ItemKind>();
   private locoEsc = false;
+  private raftEsc = false;
   private secretWon = false;
   private locoWhistled = false;
   private outdoors = false;
@@ -197,7 +232,7 @@ export class Game {
 
   constructor(private canvas: HTMLCanvasElement, private settings: Settings, private onHud: (h: HudState) => void) {
     this.diff = DIFFICULTIES[settings.difficulty];
-    this.house = generateHouse(settings.seed, this.diff, SIZES[settings.size], settings.floor2, settings.version !== '1.0');
+    this.house = generateHouse(settings.seed, this.diff, SIZES[settings.size], settings.floor2, settings.version !== '1.0', settings.version === '1.2');
     let soft = false;
     try {
       const probe = document.createElement('canvas').getContext('webgl');
@@ -256,10 +291,13 @@ export class Game {
     const self = this;
     return {
       get house() { return self.house; },
+      get version() { return self.settings.version; },
       physics: this.physics,
       diff: this.diff,
       get player() { return self.player; },
       openEdge: (e, sign) => this.openEdge(e, sign, true),
+      onGrannyHatch: (link) => this.onGrannyHatch(link),
+      grannyCrawl: () => { this.sound.climb(); },
       say: (kindLine, who) => this.say(kindLine, who, kind === 'grandpa'),
       onCatch: () => this.onCatch(this.grandpa && kind === 'grandpa' ? this.grandpa : this.granny),
       grannyStep: () => { const e = kind === 'grandpa' ? this.grandpa : this.granny; if (e) this.sound.grannyStep(this.dist(e.x, e.z, this.player.x, this.player.z), this.pan(e)); },
@@ -268,6 +306,18 @@ export class Game {
       dropTrap: (x, z) => this.dropTrap(x, z),
       fireShotgun: (g) => this.fireShotgun(g),
     };
+  }
+
+  private onGrannyHatch(link: Link) {
+    const lo = this.built.links[link.id];
+    link.found = true;
+    if (lo?.cover) lo.cover.visible = false;
+    if (link.cover === 'rope') {
+      if (lo?.deployed) lo.deployed.visible = true;
+      if (lo?.collider) lo.collider.active = true;
+    }
+    if (lo?.lid) lo.lid.rotation.x = -1.35;
+    if (lo?.hole) lo.hole.visible = true;
   }
 
   private enableGrandpa(initial = false) {
@@ -307,6 +357,16 @@ export class Game {
       this.cleanup.push(() => t.removeEventListener(type, fn as EventListener, opts));
     };
     on(window, 'keydown', (e: KeyboardEvent) => {
+      if (this.phase === 'note' && (e.code === 'Escape' || e.code === 'Enter' || e.code === this.settings.controls.interact)) {
+        e.preventDefault();
+        this.closeNote();
+        return;
+      }
+      if (this.phase === 'safe' && e.code === 'Escape') {
+        e.preventDefault();
+        this.closeSafe();
+        return;
+      }
       if (this.phase !== 'playing') return;
       const controls = this.settings.controls;
       if ([controls.forward, controls.backward, controls.left, controls.right, 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
@@ -418,10 +478,10 @@ export class Game {
     const kind = lv ? lv.kind : 'ground';
     const roomT = this.cell >= 0 ? this.house.rooms[this.house.cellRoom[this.cell]]?.type : undefined;
     const outdoors = roomT === 'yard';
-    const under = kind === 'base' || kind === 'dungeon' || kind === 'station' || kind === 'vault';
+    const under = kind === 'base' || kind === 'dungeon' || kind === 'station' || kind === 'vault' || kind === 'sewer';
     const L = this.built.lights, m = this.built.mats;
-    L.ambient.color.set(dark ? 0x1c2545 : kind === 'dungeon' ? 0xc2ccd8 : kind === 'base' ? 0xffe6c8 : kind === 'station' ? 0xf0e6d0 : kind === 'vault' ? 0xffe2d0 : kind === 'attic' ? 0xffedd0 : 0xffffff);
-    L.ambient.intensity = dark ? 0.032 : kind === 'dungeon' ? 1.12 : kind === 'base' ? 1.5 : kind === 'station' ? 1.7 : kind === 'vault' ? 1.8 : kind === 'attic' ? 2.0 : outdoors ? 2.3 : 2.15;
+    L.ambient.color.set(dark ? 0x1c2545 : kind === 'dungeon' ? 0xc2ccd8 : kind === 'base' ? 0xffe6c8 : kind === 'station' ? 0xf0e6d0 : kind === 'vault' ? 0xffe2d0 : kind === 'sewer' ? 0xbcd8c8 : kind === 'attic' ? 0xffedd0 : 0xffffff);
+    L.ambient.intensity = dark ? 0.032 : kind === 'dungeon' ? 1.12 : kind === 'base' ? 1.5 : kind === 'station' ? 1.7 : kind === 'vault' ? 1.8 : kind === 'sewer' ? 1.35 : kind === 'attic' ? 2.0 : outdoors ? 2.3 : 2.15;
     L.hemi.intensity = dark ? 0.015 : kind === 'dungeon' ? 0.2 : under ? 0.28 : 0.65;
     L.sun.intensity = dark ? 0.008 : kind === 'dungeon' ? 0.1 : under ? 0.18 : outdoors ? 1.15 : 0.95;
     (this.scene.background as THREE.Color).set(dark ? 0x010208 : under ? 0x16120f : 0xbfe4fa);
@@ -468,6 +528,15 @@ export class Game {
     this.spawn();
     this.granny.reset();
     this.grandpa?.reset();
+    if (this.dog) {
+      this.dog.x = this.dog.homeX;
+      this.dog.z = this.dog.homeZ;
+      this.dog.state = 'patrol';
+      this.dog.jamTarget = null;
+      this.dog.eatT = 0;
+      this.dog.barkCd = 0;
+      this.dog.group.position.set(this.dog.x, this.house.levels[this.dog.level].y, this.dog.z);
+    }
     this.camera.fov = 72;
     this.camera.updateProjectionMatrix();
     this.phase = 'playing';
@@ -501,57 +570,273 @@ export class Game {
     this.renderer.dispose();
   }
 
+  get safeCode(): string { return this.house.safe?.code ?? '0000'; }
+  get hasSafeNote(): boolean { return this.safeNoteKnown; }
+
+  openNote() {
+    if (this.phase !== 'playing') return;
+    this.safeNoteKnown = true;
+    this.phase = 'note';
+    this.keys = {};
+    this.holding = false;
+    this.sound.paper();
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    this.emit();
+  }
+
+  closeNote() {
+    if (this.phase !== 'note') return;
+    this.phase = 'playing';
+    this.lock();
+    this.emit();
+  }
+
+  private openSafe() {
+    if (this.phase !== 'playing' || !this.house.safe || this.house.safe.opened) return;
+    this.phase = 'safe';
+    this.keys = {};
+    this.holding = false;
+    this.sound.keypadBeep(true);
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    this.emit();
+  }
+
+  closeSafe() {
+    if (this.phase !== 'safe') return;
+    this.phase = 'playing';
+    this.lock();
+    this.emit();
+  }
+
+  submitSafeCode(code: string): boolean {
+    if (!this.house.safe || this.house.safe.opened) return false;
+    if (code.trim() !== this.house.safe.code) {
+      this.sound.wrongCode();
+      return false;
+    }
+    this.house.safe.opened = true;
+    const f = this.house.furniture[this.house.safe.furn];
+    const c = this.built.containers.get(f.id);
+    f.opened = true;
+    if (c) c.target = 1;
+    if (f.item >= 0 && !this.built.items[f.item].item.taken) {
+      const obj = this.built.items[f.item];
+      obj.item.hidden = false;
+      obj.group.visible = true;
+      obj.pick.userData.enabled = true;
+    }
+    this.sound.safeOpen();
+    this.phase = 'playing';
+    this.lock();
+    this.say0('Щёлкнули стальные ригели! Сейф открыт — забирай предмет внутри!');
+    this.emit();
+    return true;
+  }
+
+  dogPos(): { x: number; z: number; level: number; state: DogObj['state'] } | null {
+    if (!this.dog || this.settings.version !== '1.2') return null;
+    return { x: this.dog.x, z: this.dog.z, level: this.dog.level, state: this.dog.state };
+  }
+
   private createDog() {
     const house = this.house;
     const kennel = house.furniture.find((f) => f.type === 'doghouse');
     const yardRoom = kennel ? house.rooms[kennel.room] : house.rooms.find((r) => r.type === 'yard');
     if (!yardRoom) return;
     const level = yardRoom.level;
-    const startX = kennel?.x ?? (house.yard ? (house.yard.x0 + 1) * 2.4 : this.player.x);
-    const startZ = kennel?.z ?? (house.yard ? (house.yard.z0 + 1) * 2.4 : this.player.z);
-    const dog = new THREE.Group();
-    const coat = new THREE.MeshLambertMaterial({ color: 0x9b6338 });
-    const dark = new THREE.MeshLambertMaterial({ color: 0x38251c });
-    const cream = new THREE.MeshLambertMaterial({ color: 0xe7c99b });
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
-      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); dog.add(m); return m;
+    const a = kennel ? (kennel.rot * Math.PI) / 2 : 0;
+    const startX = kennel ? kennel.x + Math.sin(a) * 1.15 : (yardRoom.x + yardRoom.w * 0.5) * CS;
+    const startZ = kennel ? kennel.z + Math.cos(a) * 1.15 : (yardRoom.y + yardRoom.h * 0.5) * CS;
+    const model = buildDog();
+    const probe = { x: startX, z: startZ };
+    this.physics.resolve(probe, 0.36, false);
+    model.group.position.set(probe.x, house.levels[level].y, probe.z);
+    model.group.rotation.y = a;
+    this.built.levelGroups[level].add(model.group);
+    this.dog = {
+      group: model.group,
+      head: model.head,
+      tail: model.tail,
+      legs: model.legs,
+      x: probe.x,
+      z: probe.z,
+      yaw: a,
+      level,
+      homeX: probe.x,
+      homeZ: probe.z,
+      state: 'patrol',
+      jamTarget: null,
+      eatT: 0,
+      barkCd: 0,
+      eatSndCd: 0,
+      patrolX: probe.x,
+      patrolZ: probe.z,
+      patrolWait: 1.5,
+      phase: 0,
     };
-    add(new THREE.SphereGeometry(0.34, 12, 9), coat, 0, 0.48, 0);
-    add(new THREE.SphereGeometry(0.23, 12, 9), coat, 0, 0.58, -0.31);
-    add(new THREE.SphereGeometry(0.15, 10, 8), cream, 0, 0.49, -0.48);
-    for (const x of [-0.16, 0.16]) {
-      const ear = add(new THREE.ConeGeometry(0.085, 0.2, 8), dark, x, 0.79, -0.34); ear.rotation.x = -0.25;
-      add(new THREE.SphereGeometry(0.035, 8, 6), dark, x * 0.75, 0.62, -0.51);
-    }
-    const tail = add(new THREE.CylinderGeometry(0.035, 0.055, 0.34, 8), coat, 0, 0.57, 0.32); tail.rotation.x = -1.05;
-    for (const x of [-0.2, 0.2]) for (const z of [-0.2, 0.2]) add(new THREE.CylinderGeometry(0.055, 0.07, 0.34, 8), dark, x, 0.18, z);
-    dog.position.set(startX, house.levels[level].y, startZ);
-    dog.userData.legMeshes = dog.children.slice(-4);
-    this.built.levelGroups[level].add(dog);
-    this.dogActor = dog; this.dogLevel = level;
+  }
+
+  private clampDogToYard(dog: DogObj) {
+    const y = this.house.yard;
+    if (!y) return;
+    const minX = y.x0 * CS + 0.45;
+    const maxX = (y.x0 + y.w) * CS - 0.45;
+    const minZ = y.z0 * CS - 0.95; // позволяет подбегать прямо к задней двери дома!
+    const maxZ = (y.z0 + y.h) * CS - 0.45;
+    dog.x = Math.max(minX, Math.min(maxX, dog.x));
+    dog.z = Math.max(minZ, Math.min(maxZ, dog.z));
+  }
+
+  private attractDogToJam(x: number, z: number, lv: number, drop: JamDrop) {
+    const dog = this.dog;
+    if (!dog || this.settings.version !== '1.2' || lv !== dog.level) return;
+    const y = this.house.yard;
+    if (!y) return;
+    // пёс чует варенье, если банка разбилась во дворе или прямо у задней двери
+    const inYardZone = x >= y.x0 * CS - 1.2 && x <= (y.x0 + y.w) * CS + 1.2 && z >= (y.z0 - 1.5) * CS && z <= (y.z0 + y.h + 1.0) * CS;
+    if (!inYardZone && Math.hypot(x - dog.x, z - dog.z) > 9.5) return;
+    dog.jamTarget = drop;
+    dog.state = 'to_jam';
+    dog.eatT = 0;
+    this.sound.dogHappyBark(this.dist(dog.x, dog.z, this.player.x, this.player.z), this.pan({ x: dog.x, z: dog.z } as Granny));
+    this.say0('Пёс почуял малиновое варенье — он бросил погоню и бежит к остаткам банки!');
   }
 
   private updateDog(dt: number) {
-    const dog = this.dogActor;
+    const dog = this.dog;
     if (!dog || this.settings.version !== '1.2' || this.phase !== 'playing') return;
-    this.dogClock += dt;
-    const p = this.player;
-    if (this.dogDistraction) {
-      this.dogDistraction.t -= dt;
-      if (this.dogDistraction.t <= 0) this.dogDistraction = null;
+    if (this.dogSlowT > 0) this.dogSlowT = Math.max(0, this.dogSlowT - dt);
+    dog.barkCd = Math.max(0, dog.barkCd - dt);
+    dog.eatSndCd = Math.max(0, dog.eatSndCd - dt);
+
+    // обновляем время жизни остатков банок варенья
+    for (let i = this.jamDrops.length - 1; i >= 0; i--) {
+      const d = this.jamDrops[i];
+      if (d.eaten) continue;
+      d.ttl -= dt;
+      if (d.ttl <= 0) {
+        d.eaten = true;
+        d.mesh.visible = false;
+        if (dog.jamTarget === d) { dog.jamTarget = null; if (dog.state !== 'eating') dog.state = 'patrol'; }
+      }
     }
-    const target = this.dogDistraction ? this.dogDistraction : (this.level === this.dogLevel ? { x: p.x, z: p.z } : null);
-    if (!target) return;
-    const dx = target.x - dog.position.x, dz = target.z - dog.position.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist > 0.18) {
-      const speed = this.dogDistraction ? 2.8 : 2.15;
-      const step = Math.min(dist, speed * dt);
-      dog.position.x += dx / dist * step;
-      dog.position.z += dz / dist * step;
-      dog.rotation.y = Math.atan2(-dx, -dz);
-      const legs = dog.userData.legMeshes as THREE.Object3D[] | undefined;
-      legs?.forEach((leg, i) => { leg.rotation.x = Math.sin(this.dogClock * 13 + i * Math.PI) * 0.48; });
+
+    const p = this.player;
+    const panDog = () => this.pan({ x: dog.x, z: dog.z } as Granny);
+    let movedDist = 0;
+
+    if (dog.state === 'eating') {
+      dog.eatT -= dt;
+      // активно виляет хвостом и уплетает остатки варенья из банки
+      dog.tail.rotation.y = Math.sin(this.time * 20) * 0.55;
+      dog.head.rotation.x = 0.52 + Math.sin(this.time * 12) * 0.22;
+      dog.legs.forEach((l) => { l.rotation.x *= 0.85; });
+      if (dog.eatSndCd <= 0) {
+        dog.eatSndCd = 2.6;
+        this.sound.dogEat(this.dist(dog.x, dog.z, p.x, p.z), panDog());
+      }
+      if (dog.eatT <= 0) {
+        if (dog.jamTarget) {
+          dog.jamTarget.eaten = true;
+          dog.jamTarget.mesh.visible = false;
+        }
+        dog.jamTarget = null;
+        dog.state = 'patrol';
+        dog.patrolWait = 1.0;
+      }
+      dog.group.position.set(dog.x, this.house.levels[dog.level].y, dog.z);
+      return;
+    }
+
+    if (dog.state === 'to_jam' && dog.jamTarget && !dog.jamTarget.eaten) {
+      const dx = dog.jamTarget.x - dog.x, dz = dog.jamTarget.z - dog.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.58) {
+        dog.state = 'eating';
+        dog.eatT = this.diff.id === 'extreme' ? 6 : this.diff.id === 'hard' ? 9 : this.diff.id === 'normal' ? 12 : this.diff.id === 'easy' ? 16 : 20;
+        dog.eatSndCd = 0.2;
+        dog.yaw = Math.atan2(dx, dz);
+        this.say0('Пёс добрался до разбитой банки и с наслаждением лижет варенье!');
+      } else {
+        const step = Math.min(d, 4.15 * dt);
+        const ox = dog.x, oz = dog.z;
+        dog.x += (dx / d) * step;
+        dog.z += (dz / d) * step;
+        this.physics.resolve(dog, 0.34, false);
+        this.clampDogToYard(dog);
+        movedDist = Math.hypot(dog.x - ox, dog.z - oz);
+        dog.yaw = Math.atan2(dx, dz);
+      }
+    } else {
+      // если игрок во дворе (или у задней двери) — пёс замечает его и бежит за ним!
+      const playerInYard = this.level === dog.level && !p.hidden && (this.outdoors || (dog.state === 'chase' && p.z > (this.house.houseH - 0.6) * CS));
+      if (playerInYard) {
+        if (dog.state !== 'chase') {
+          dog.state = 'chase';
+          if (dog.barkCd <= 0) {
+            dog.barkCd = 2.4;
+            this.sound.dogBark(this.dist(dog.x, dog.z, p.x, p.z), panDog());
+            this.say0('Дворовый пёс заметил тебя и бежит следом! Кинь банку варенья (ПКМ), чтобы отвлечь!');
+          }
+        }
+        const dx = p.x - dog.x, dz = p.z - dog.z, d = Math.hypot(dx, dz);
+        if (d > 0.78) {
+          const step = Math.min(d - 0.7, 3.35 * dt);
+          const ox = dog.x, oz = dog.z;
+          dog.x += (dx / d) * step;
+          dog.z += (dz / d) * step;
+          this.physics.resolve(dog, 0.34, false);
+          this.clampDogToYard(dog);
+          movedDist = Math.hypot(dog.x - ox, dog.z - oz);
+          dog.yaw = Math.atan2(dx, dz);
+        }
+        // если пёс догнал игрока во дворе — это поимка, как у Бабули: потерян день!
+        if (d < 0.95) {
+          this.beginDogCatch();
+          return;
+        }
+      } else {
+        // патрулирует двор возле будки
+        dog.state = 'patrol';
+        if (dog.patrolWait > 0) {
+          dog.patrolWait -= dt;
+        } else {
+          const dx = dog.patrolX - dog.x, dz = dog.patrolZ - dog.z, d = Math.hypot(dx, dz);
+          if (d < 0.35) {
+            dog.patrolWait = 1.6 + Math.random() * 2.5;
+            const y = this.house.yard!;
+            dog.patrolX = (y.x0 + 1 + Math.random() * Math.max(1, y.w - 2)) * CS;
+            dog.patrolZ = (y.z0 + 1 + Math.random() * Math.max(1, y.h - 2)) * CS;
+          } else {
+            const step = Math.min(d, 1.35 * dt);
+            const ox = dog.x, oz = dog.z;
+            dog.x += (dx / d) * step;
+            dog.z += (dz / d) * step;
+            this.physics.resolve(dog, 0.34, false);
+            this.clampDogToYard(dog);
+            movedDist = Math.hypot(dog.x - ox, dog.z - oz);
+            dog.yaw = Math.atan2(dx, dz);
+          }
+        }
+      }
+    }
+
+    // анимация бега, лап, головы и хвоста
+    dog.group.position.set(dog.x, this.house.levels[dog.level].y + Math.abs(Math.sin(dog.phase)) * (movedDist > 0.002 ? 0.05 : 0), dog.z);
+    dog.group.rotation.y = dog.yaw;
+    if (movedDist > 0.002) {
+      dog.phase += movedDist * 7.8;
+      const sw = Math.sin(dog.phase);
+      dog.legs[0].rotation.x = sw * 0.68;
+      dog.legs[1].rotation.x = sw * 0.56;
+      dog.legs[2].rotation.x = -sw * 0.68;
+      dog.legs[3].rotation.x = -sw * 0.56;
+      dog.head.rotation.x = -0.06 + Math.abs(sw) * 0.08;
+      dog.tail.rotation.y = Math.sin(this.time * 11) * 0.38;
+    } else {
+      dog.legs.forEach((l) => { l.rotation.x *= 0.85; });
+      dog.head.rotation.x *= 0.88;
+      dog.tail.rotation.y = Math.sin(this.time * 5) * 0.25;
     }
   }
 
@@ -633,7 +918,7 @@ export class Game {
     if (k === 'pie') this.eatPie();
     else if (k === 'jam') this.throwJam();
     else if (k === 'crossbow') this.shoot();
-    else this.say0(`${ITEM_INFO[k].name} в руке: нажми ЛКМ, глядя на подходящий замок, дверь, люк или сундук.`);
+    else this.say0(`${ITEM_INFO[k].name} в руке: нажми ЛКМ, глядя на подходящий замок, дверь, люк, сундук или плот.`);
   }
 
   // ------------------------------------------------------------ двери и люки
@@ -743,10 +1028,19 @@ export class Game {
 
   private promptFor(t: Record<string, unknown>): { text: string | null; can: boolean; silent?: boolean } | null {
     switch (t.kind) {
-      case 'item': return { text: `Взять: ${ITEM_INFO[(t.ref as Item).kind].name}`, can: true };
+      case 'item': {
+        const it = t.ref as Item;
+        return it.kind === 'safe_note'
+          ? { text: 'Читать: Листочек с паролем', can: true }
+          : { text: `Взять: ${ITEM_INFO[it.kind].name}`, can: true };
+      }
       case 'door': return this.doorPrompt(t.ref as Edge);
       case 'container': {
         const f = t.ref as Furn;
+        if (f.type === 'safe') {
+          if (this.house.safe?.opened) return { text: 'Сейф открыт — забери предмет внутри', can: false };
+          return { text: 'ЛКМ: ввести пароль на сейфе', can: true };
+        }
         if (f.locked) {
           if (!this.has('chestkey')) return { text: 'Сундук заперт. Нужен ключ от сундука', can: false };
           return this.selectedKind() === 'chestkey'
@@ -754,6 +1048,15 @@ export class Game {
             : { text: 'В руке не ключ от сундука — выбери его', can: false };
         }
         return { text: `${f.opened ? 'Закрыть' : 'Открыть'} ${FNAME[f.type] ?? 'ящик'}`, can: true };
+      }
+      case 'torch': return { text: 'ЛКМ: проверить факел', can: true };
+      case 'brick': return { text: null, can: true, silent: true };
+      case 'riverpass': return { text: 'Речной туннель. Сюда уплывёт только починенный плот', can: false };
+      case 'earth': {
+        if (!this.has('shovel')) return { text: 'Земляная стена. Нужна лопата, чтобы прокопать проход', can: false };
+        return this.selectedKind() === 'shovel'
+          ? { text: 'ЛКМ: прокопать земляную стену (лопата)', can: true }
+          : { text: 'Возьми лопату в руку, чтобы прокопать стену', can: false };
       }
       case 'hide': {
         const f = (this.player.hidden ?? (t.ref as Furn));
@@ -763,10 +1066,11 @@ export class Game {
       case 'gbed': {
         const f = t.ref as Furn;
         if (f.opened) return null;
-        if (!this.has('shovel')) return { text: 'Грядка. Нужна лопата, чтобы раскопать', can: false };
+        const what = f.type === 'mound' ? 'Куча земли' : 'Грядка';
+        if (!this.has('shovel')) return { text: `${what}. Нужна лопата, чтобы раскопать`, can: false };
         return this.selectedKind() === 'shovel'
-          ? { text: 'ЛКМ: раскопать грядку (лопата)', can: true }
-          : { text: 'Возьми лопату в руку, чтобы раскопать грядку', can: false };
+          ? { text: `ЛКМ: раскопать ${f.type === 'mound' ? 'кучу земли' : 'грядку'} (лопата)`, can: true }
+          : { text: 'Возьми лопату в руку, чтобы раскопать', can: false };
       }
       case 'books': return { text: null, can: true, silent: true };
       case 'rug': return { text: null, can: true, silent: true };
@@ -799,7 +1103,7 @@ export class Game {
       if (ud.kind === 'item' && !this.physics.wallBetween(p.x, p.z, h.point.x, h.point.z, null)) return ud;
     }
     const ud = first.object.userData;
-    const ignore = ud.kind === 'door' ? ud.ref : ud.kind === 'exit' ? (ud.ref as ExitDef).edge : null;
+    const ignore = ud.kind === 'door' ? ud.ref : ud.kind === 'earth' ? ud.ref : ud.kind === 'exit' ? (ud.ref as ExitDef).edge : null;
     if (ud.kind !== 'trap' && this.physics.wallBetween(p.x, p.z, first.point.x, first.point.z, ignore)) return null;
     return ud;
   }
@@ -813,6 +1117,12 @@ export class Game {
       case 'item': {
         const it = t.ref as Item;
         const obj = this.built.items[it.id];
+        if (it.kind === 'safe_note') {
+          // листочек нельзя взять в инвентарь — он остаётся лежать там, где был, и читается на месте
+          this.say0('Листочек с паролем! Запомни цифры, чтобы открыть сейф в темнице. Он останется лежать здесь.');
+          this.openNote();
+          break;
+        }
         it.taken = true;
         obj.group.visible = false;
         obj.pick.userData.enabled = false;
@@ -891,6 +1201,11 @@ export class Game {
         const f = t.ref as Furn;
         const c = this.built.containers.get(f.id);
         if (!c) break;
+        if (f.type === 'safe') {
+          if (this.house.safe?.opened) { this.say0('Сейф уже открыт — забери предмет внутри!'); break; }
+          this.openSafe();
+          break;
+        }
         if (f.opened) {
           f.opened = false;
           c.target = 0;
@@ -989,6 +1304,53 @@ export class Game {
       case 'well': this.interactWell(); break;
       case 'loco': this.interactLoco(); break;
       case 'railgate': this.sound.rattle(); this.say0('Тяжёлые ворота тоннеля не сдвинуть руками.'); break;
+      case 'riverpass': this.sound.rattle(); this.say0('Речной туннель заперт течением: сюда уплывёт только починенный плот.'); break;
+      case 'earth': {
+        const e = t.ref as Edge;
+        const fr = edgeFrame(e);
+        if (!this.has('shovel')) { this.sound.rattle(); this.say0('Земляная стена. Нужна лопата, чтобы прокопать проход.'); break; }
+        if (this.selectedKind() !== 'shovel') { this.say0('В руке не лопата. Выбери лопату цифрой или колёсиком.'); break; }
+        e.locked = false;
+        e.open = true;
+        const ew = this.built.earthWalls.get(e.key);
+        if (ew) { ew.mesh.visible = false; ew.collider.active = false; ew.pick.userData.enabled = false; }
+        this.sound.drawer();
+        this.noise(fr.x, fr.z, 8);
+        this.say0('Ты прокопал земляную стену — проход в соседний тоннель открыт!');
+        break;
+      }
+      case 'brick': {
+        const decor = this.house.decor[t.ref as number];
+        const edge = decor?.edgeKey ? this.house.edges.get(decor.edgeKey) : undefined;
+        if (edge && !edge.open) {
+          this.sound.stoneSlide();
+          this.openEdge(edge, 1, false);
+          this.say0('Кирпич вжался внутрь! С каменным скрежетом открылась потайная комната — в её полу люк в канализацию.');
+        } else {
+          this.sound.click();
+          this.say0('Обычный кирпич в стене темницы. Ничего не происходит.');
+        }
+        break;
+      }
+      case 'torch': {
+        const st = this.built.secretTorch;
+        if (t.secret && st) {
+          if (!st.lowered) {
+            st.lowered = true;
+            if (this.house.safe) this.house.safe.torchPulled = true;
+            const edge = this.house.edges.get(st.edgeKey);
+            this.sound.stoneSlide();
+            if (edge) this.openEdge(edge, 1, false);
+            this.say0('Факел опустился! С каменным скрежетом открылась секретная комната с сейфом!');
+          } else {
+            this.say0('Этот факел уже опущен — за стеной открыт проход к сейфу.');
+          }
+        } else {
+          this.sound.click();
+          this.say0('Обычный настенный факел. Крепко сидит в камне и не опускается.');
+        }
+        break;
+      }
       case 'rug': {
         const lines = ['Под ковром только пыль и потерянная пуговица.', 'Под ковром пусто. Бабуля явно метёт сюда мусор.', 'Под ковром — засохший пирожок. Без люка.', 'Ничего. Только паук смотрит с осуждением.'];
         this.sound.paper();
@@ -1094,10 +1456,11 @@ export class Game {
     }
     const lines: Record<string, string> = {
       attic: 'Чердак! Пыльные сундуки, стропила... и манекены в бабушкиных кофточках.',
-      dungeon: 'Подземная темница под первым этажом. С подвалом она никак не связана.',
+      dungeon: 'Подземная темница под первым этажом. Говорят, один из факелов здесь непростой...',
       vault: 'Хранилище варенья! Сотни банок — бабуля готовилась к осаде.',
       doll: 'Кукольная комната... Куклы провожают тебя стеклянными глазами.',
       station: 'Заброшенная подземная станция! На путях стоит старый паровоз...',
+      sewer: 'Земляные тоннели! Внизу шумит подземная река, у берега покачивается недостроенный плот...',
     };
     if (lines[kind]) this.say0(lines[kind]);
   }
@@ -1118,18 +1481,25 @@ export class Game {
     }
     this.take(k);
     this.exitDone[def.route].add(k);
-    const part = this.built.exits[def.route].parts[k];
+    const part = this.built.exits[def.route]?.parts[k];
     if (part?.hide) part.hide.visible = false;
     if (part?.show) part.show.visible = true;
-    const loud = LOUD_ITEMS.includes(k);
-    if (loud) { this.sound.crack(); this.noise(def.x - def.nx, def.z - def.nz, 15); }
-    else if (k === 'cutters' || k === 'saw') this.sound.snip();
-    else this.sound.unlock();
+    if (def.route === 'raft' && (k === 'raft_planks' || k === 'raft_rope') && this.built.raft) {
+      this.sound.raftCreak();
+    } else if (def.route === 'raft' && k === 'raft_sail') {
+      this.sound.splash();
+    } else {
+      const loud = LOUD_ITEMS.includes(k);
+      if (loud) { this.sound.crack(); this.noise(def.x - def.nx, def.z - def.nz, 15); }
+      else if (k === 'cutters' || k === 'saw') this.sound.snip();
+      else this.sound.unlock();
+    }
     this.say0(rt.done[k] ?? 'Готово.');
-    if (!loud) this.noise(def.x - def.nx * 0.8, def.z - def.nz * 0.8, 6);
+    if (!LOUD_ITEMS.includes(k)) this.noise(def.x - def.nx * 0.8, def.z - def.nz * 0.8, 6);
   }
 
   private startEscape(def: ExitDef) {
+    if (def.route === 'raft') { this.startRaftEscape(); return; }
     const p = this.player;
     this.phase = 'escape';
     this.scareT = 0;
@@ -1145,6 +1515,24 @@ export class Game {
       p.crouch = false;
       this.sound.engine();
     } else this.sound.door();
+    this.sound.win();
+    this.emit();
+  }
+
+  private startRaftEscape() {
+    this.phase = 'escape';
+    this.raftEsc = true;
+    this.locoEsc = false;
+    this.secretWon = false;
+    this.wonRoute = 'raft';
+    this.escDef = null;
+    this.scareT = 0;
+    this.escV = 0;
+    this.player.crouch = false;
+    this.player.hidden = null;
+    if (this.built.riverGate) this.built.riverGate.collider.active = false;
+    this.sound.mode = 'off';
+    this.sound.splash();
     this.sound.win();
     this.emit();
   }
@@ -1238,6 +1626,7 @@ export class Game {
     }
     this.take(sel);
     this.locoDone.add(sel);
+    this.exitDone.train.add(sel);
     if (sel === 'coal') { this.sound.drawer(); this.say0('Уголь в топке — паровоз начинает пыхтеть!'); if (this.built.loco) this.built.loco.smoke.visible = true; }
     else if (sel === 'loco_key') { this.sound.unlock(); this.say0('Ключ машиниста повернулся в замке.'); }
     else { this.sound.unlock(); this.say0('Рычаг регулятора встал на место.'); }
@@ -1247,8 +1636,8 @@ export class Game {
   private startLocoEscape() {
     this.phase = 'escape';
     this.locoEsc = true;
-    this.secretWon = true;
-    this.wonRoute = null;
+    this.secretWon = false;
+    this.wonRoute = 'train';
     this.escDef = null;
     this.scareT = 0;
     this.escV = 0;
@@ -1509,8 +1898,42 @@ export class Game {
     this.beginScare(who);
   }
 
+  private beginDogCatch() {
+    const dog = this.dog;
+    if (!dog || this.phase !== 'playing') return;
+    const p = this.player;
+    const lines = [
+      'Поймал! Хороший пёс — плохой внучок!',
+      'Дружок залаял и не отпустил! Марш за стол!',
+      'Дворовый пёс сцапал тебя за штанину!',
+      'Так-так! Дружок сделал своё дело.',
+    ];
+    this.catchLine = lines[Math.floor(Math.random() * lines.length)];
+    this.sub = this.catchLine;
+    this.subT = 2.2;
+    // пёс встаёт прямо перед игроком и смотрит ему в лицо
+    const dx = dog.x - p.x, dz = dog.z - p.z, d = Math.hypot(dx, dz) || 1;
+    dog.x = p.x + (dx / d) * 0.85;
+    dog.z = p.z + (dz / d) * 0.85;
+    this.physics.resolve(dog, 0.34, false);
+    dog.yaw = Math.atan2(p.x - dog.x, p.z - dog.z);
+    dog.group.position.set(dog.x, this.house.levels[dog.level].y, dog.z);
+    dog.group.rotation.y = dog.yaw;
+    this.phase = 'scare';
+    this.dogScare = true;
+    this.scareT = 0;
+    this.trapped = null;
+    this.holding = false;
+    this.trapProgress = 0;
+    this.sound.mode = 'off';
+    this.sound.dogBark(1, 0);
+    this.sound.scare();
+    this.emit();
+  }
+
   private beginScare(who: Granny) {
     this.phase = 'scare';
+    this.dogScare = false;
     this.scareT = 0;
     this.scareEnemy = who;
     this.trapped = null;
@@ -1567,7 +1990,7 @@ export class Game {
       const run = wantRun && !p.tired;
       if (run && this.boostT <= 0) { p.stamina -= dt / 5.5; if (p.stamina <= 0) { p.stamina = 0; p.tired = true; } }
       else if (!run) { p.stamina = Math.min(1, p.stamina + dt / (len > 0.1 ? 9 : 6)); if (p.stamina > 0.3) p.tired = false; }
-      const speed = p.crouch ? 1.55 : run ? 5.1 : 3.0;
+      const speed = (p.crouch ? 1.55 : run ? 5.1 : 3.0) * (this.dogSlowT > 0 ? 0.65 : 1);
       const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
       const tvx = (fx * f + rx * s) * speed, tvz = (fz * f + rz * s) * speed;
       const a = Math.min(1, dt * 12);
@@ -1633,13 +2056,18 @@ export class Game {
       if (u >= 1) {
         this.scene.remove(th.mesh);
         this.thrown.splice(i, 1);
-        const splat = new THREE.Mesh(new THREE.CircleGeometry(0.4 + Math.random() * 0.2, 14).rotateX(-Math.PI / 2), this.built.mats.splat);
-        splat.position.set(th.tx, 0.016, th.tz);
-        this.built.levelGroups[th.lv].add(splat);
+        const remains = makeJamRemainsMesh(this.built.mats);
+        remains.position.set(th.tx, 0, th.tz);
+        remains.rotation.y = Math.random() * Math.PI * 2;
+        this.built.levelGroups[th.lv].add(remains);
+        const drop: JamDrop = { x: th.tx, z: th.tz, lv: th.lv, ttl: 30, eaten: false, mesh: remains };
+        this.jamDrops.push(drop);
         this.sound.smash();
-        if (this.settings.version === '1.2' && th.lv === this.dogLevel) this.dogDistraction = { x: th.tx, z: th.tz, t: 7 };
+        this.attractDogToJam(th.tx, th.tz, th.lv, drop);
         this.noise(th.tx, th.tz, 17, 'jam');
-        this.say0(this.diff.granny ? 'Банка вдребезги! Бабуля это слышала (дед — не слышит).' : 'Банка вдребезги.');
+        if (!this.dog || this.dog.state !== 'to_jam') {
+          this.say0(this.diff.granny ? 'Банка вдребезги! Бабуля это слышала (дед — не слышит).' : 'Банка вдребезги! Остатки варенья растеклись по полу.');
+        }
       }
     }
     for (let i = this.bolts.length - 1; i >= 0; i--) {
@@ -1806,8 +2234,19 @@ export class Game {
     this.scareT += dt;
     const p = this.player, who = this.scareEnemy;
     this.granny.animate(dt);
-    who.animate(dt);
-    const hp = who.headPos(this.tmpV);
+    if (this.dogScare && this.dog) {
+      const dog = this.dog;
+      dog.head.rotation.x = -0.18 + Math.sin(this.time * 16) * 0.12;
+      dog.tail.rotation.y = Math.sin(this.time * 18) * 0.5;
+      dog.legs.forEach((l) => { l.rotation.x *= 0.85; });
+      dog.group.position.set(dog.x, this.house.levels[dog.level].y, dog.z);
+      dog.group.rotation.y = dog.yaw;
+    } else {
+      who.animate(dt);
+    }
+    const hp = this.dogScare && this.dog
+      ? this.tmpV.set(this.dog.x, this.levelY() + 0.72, this.dog.z)
+      : who.headPos(this.tmpV);
     const sy = Math.atan2(-(hp.x - p.x), -(hp.z - p.z));
     const sp = Math.atan2(hp.y - 0.03 - this.levelY() - p.eye, Math.hypot(hp.x - p.x, hp.z - p.z));
     let dy = sy - p.yaw;
@@ -1822,6 +2261,7 @@ export class Game {
     if (this.scareT > 1.7) {
       this.granny.setScare(false);
       this.grandpa?.setScare(false);
+      this.dogScare = false;
       this.sub = null;
       if (this.day >= this.diff.days) { this.phase = 'lost'; this.sound.lose(); }
       else { this.day++; this.phase = 'caught'; }
@@ -1833,6 +2273,7 @@ export class Game {
   private updateEscape(dt: number) {
     this.scareT += dt;
     if (this.locoEsc) { this.updateLocoEscape(dt); return; }
+    if (this.raftEsc) { this.updateRaftEscape(dt); return; }
     const p = this.player, ex = this.escDef;
     if (!ex) return;
     const ty = Math.atan2(-ex.nx, -ex.nz);
@@ -1846,13 +2287,13 @@ export class Game {
       dur = 3.2;
       p.eye += (1.14 - p.eye) * Math.min(1, dt * 6);
       const eo = this.built.exits.car;
-      if (eo.gate) eo.gate.position.y = Math.min(2.4, eo.gate.position.y + dt * 2.6);
+      if (eo?.gate) eo.gate.position.y = Math.min(2.4, eo.gate.position.y + dt * 2.6);
       if (this.scareT > 1.0) {
         this.escV += dt * 6;
         const step = this.escV * dt;
         p.x += ex.nx * step;
         p.z += ex.nz * step;
-        const body = eo.parts.car_key?.show?.parent;
+        const body = eo?.parts.car_key?.show?.parent;
         if (body) { body.position.x += ex.nx * step; body.position.z += ex.nz * step; }
       }
     } else {
@@ -1862,6 +2303,44 @@ export class Game {
       if (ex.route === 'tunnel') p.eye += (0.9 - p.eye) * Math.min(1, dt * 5);
     }
     if (this.scareT > dur) {
+      this.phase = 'won';
+      if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+      this.emit();
+    }
+  }
+
+  private updateRaftEscape(dt: number) {
+    const rf = this.house.raft;
+    if (!rf) return;
+    const p = this.player, raft = this.built.raft;
+    const ty = Math.atan2(-rf.nx, -rf.nz);
+    let dy = ty - p.yaw;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    p.yaw += dy * Math.min(1, dt * 5.5);
+    if (this.scareT < 1.0) {
+      const bx = rf.x - rf.nx * 0.2, bz = rf.z - rf.nz * 0.2;
+      p.x += (bx - p.x) * Math.min(1, dt * 4.5);
+      p.z += (bz - p.z) * Math.min(1, dt * 4.5);
+      p.eye += (1.64 - p.eye) * Math.min(1, dt * 5);
+      p.pitch += (-0.03 - p.pitch) * Math.min(1, dt * 4);
+      if (raft) raft.group.position.y = -0.22 + Math.sin(this.time * 3.2) * 0.028;
+    } else {
+      this.escV = Math.min(7.2, this.escV + dt * 3.2);
+      const step = this.escV * dt;
+      p.x += rf.nx * step;
+      p.z += rf.nz * step;
+      p.eye = 1.64 + Math.sin(this.time * 3.2) * 0.035;
+      p.pitch += (-0.02 - p.pitch) * Math.min(1, dt * 4);
+      if (raft) {
+        raft.group.position.x += rf.nx * step;
+        raft.group.position.z += rf.nz * step;
+        raft.group.position.y = -0.22 + Math.sin(this.time * 3.2) * 0.035;
+        raft.group.rotation.z = Math.sin(this.time * 2.1) * 0.035;
+        raft.group.rotation.x = Math.sin(this.time * 1.7) * 0.025;
+      }
+    }
+    if (this.scareT > 4.4) {
       this.phase = 'won';
       if (document.pointerLockElement === this.canvas) document.exitPointerLock();
       this.emit();
@@ -1978,8 +2457,14 @@ export class Game {
       }
       sw.rotation.x = -(sw.userData.s as number) * (0.007 + Math.sin(t * 1.4 + i) * 0.006);
     }
+    // v1.2: плавный наклон опущенного потайного факела в темнице
+    if (this.built.secretTorch && this.built.secretTorch.lowered && this.built.secretTorch.t < 1) {
+      this.built.secretTorch.t = Math.min(1, this.built.secretTorch.t + dt * 2.2);
+      const e = 1 - (1 - this.built.secretTorch.t) * (1 - this.built.secretTorch.t);
+      this.built.secretTorch.pivot.rotation.x = e * 1.18;
+    }
     this.built.screenTex.offset.set(Math.random(), Math.random());
-    const light = this.built.exits.door.light;
+    const light = this.built.exits.door?.light;
     if (light) (light.material as THREE.MeshBasicMaterial).color.setHex(Math.sin(t * 6) > 0 ? 0xff2a3a : 0x5a1018);
     this.refreshHand();
     // покачивание и отдача: базовое положение задаёт holder внутри refreshHand()
@@ -2055,11 +2540,19 @@ export class Game {
     const alert = actors.reduce((m, e) => Math.max(m, e.alert), 0);
     const mode: HudState['mode'] = actors.some((e) => e.state === 'chase') ? 'chase' : actors.some((e) => e.state !== 'patrol' && e.state !== 'stunned') ? 'hear' : 'calm';
     let pr = this.phase === 'playing' && this.target ? this.promptFor(this.target) : null;
-    if (this.phase === 'playing' && this.crawlHint && !pr && !this.trapped) pr = { text: 'Присядь (C), чтобы пролезть в люк', can: true };
+    if (this.phase === 'playing' && this.crawlHint && !pr && !this.trapped) {
+      pr = {
+        text: this.version === '1.2' && this.diff.id === 'extreme' && !this.granny.disabled
+          ? 'Люк/лаз (C). Осторожно: на Кошмаре в v1.2 Бабуля тоже сюда пролезет!'
+          : 'Присядь (C), чтобы пролезть в люк',
+        can: true,
+      };
+    }
     if (this.phase === 'playing' && this.trapped) {
       const ok = this.target?.kind === 'trap';
       pr = { text: ok ? 'Держи ЛКМ — открываю капкан...' : 'Капкан! Наведись на него и зажми ЛКМ', can: ok };
     }
+    const routeOrder = this.version === '1.2' ? ROUTE_ORDER_12 : this.version === '1.1' ? ROUTE_ORDER_11 : ROUTE_ORDER;
     this.onHud({
       phase: this.phase,
       day: this.day,
@@ -2080,10 +2573,11 @@ export class Game {
       crouch: p.crouch,
       room: this.roomName,
       level: this.house.levels[this.level]?.name ?? '',
-      routes: ROUTE_ORDER.map((id) => {
-        const def = this.house.exits.find((x) => x.route === id)!;
-        return { id, needs: def.needs.map((kind) => ({ kind, done: this.exitDone[id].has(kind), have: this.has(kind) })) };
-      }),
+      routes: routeOrder.map((id) => {
+        const def = this.house.exits.find((x) => x.route === id);
+        if (!def) return null;
+        return { id, needs: def.needs.map((kind) => ({ kind, done: this.exitDone[id].has(kind) || (id === 'train' && this.locoDone.has(kind)), have: this.has(kind) })) };
+      }).filter((x): x is NonNullable<typeof x> => !!x),
       time: this.time,
       catchLine: this.catchLine || LINES.catch[0],
       noise: this.noiseLevel,
@@ -2108,6 +2602,11 @@ export class Game {
       trapCaught: !!this.trapped,
       trapProgress: this.trapProgress / TRAP_TIME,
       secretWon: this.secretWon,
+      raftWon: this.raftEsc,
+      dogState: this.settings.version === '1.2' && this.dog ? this.dog.state : 'none',
+      dogJamLeft: this.dog?.state === 'eating' ? Math.max(0, this.dog.eatT) : 0,
+      safeOpened: !!this.house.safe?.opened,
+      hasSafeNote: this.safeNoteKnown,
     });
   }
 }

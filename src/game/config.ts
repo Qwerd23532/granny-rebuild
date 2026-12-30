@@ -56,7 +56,7 @@ export const DIFFICULTIES: Record<DifficultyId, Difficulty> = {
     checkHide: 0.35, creak: 0.09, hunt: 0.4, jams: 3, bolts: 3, stun: 8,
   },
   extreme: {
-    id: 'extreme', name: 'Экстрим', desc: 'Один день. Бабуля бегает быстрее тебя, а оглушение держится всего 6 секунд.',
+    id: 'extreme', name: 'Кошмар', desc: 'Один день. Бабуля быстрее тебя, оглушение всего 6 с. В v1.2 пролезает через люки и вентиляцию!',
     granny: true, days: 1, locks: 4, exitItems: 4, secretRooms: 2, extra: 4,
     grannyWalk: 2.9, grannyChase: 5.25, viewDist: 18, hearing: 1.6, loseTime: 6, detectRate: 4,
     checkHide: 0.6, creak: 0.12, hunt: 0.55, jams: 2, bolts: 3, stun: 6,
@@ -90,7 +90,8 @@ export type ItemKind =
   | 'car_key' | 'gas' | 'battery' | 'spark'
   | 'hammer' | 'wrench' | 'saw'
   | 'jam' | 'pie' | 'crossbow' | 'bolt' | 'map' | 'screwdriver' | 'chestkey'
-  | 'shed_key' | 'crank' | 'coal' | 'loco_key' | 'regulator' | 'depot_key' | 'shovel';
+  | 'shed_key' | 'crank' | 'coal' | 'loco_key' | 'regulator' | 'depot_key' | 'shovel'
+  | 'safe_note' | 'raft_planks' | 'raft_rope' | 'raft_sail' | 'sewer_key';
 
 export const KEY_KINDS: ItemKind[] = ['key_red', 'key_blue', 'key_green', 'key_yellow', 'key_purple', 'key_orange'];
 
@@ -126,10 +127,17 @@ export const ITEM_INFO: Record<ItemKind, { name: string; color: string; acc: str
   regulator: { name: 'Рычаг регулятора', color: '#c23b3b', acc: 'рычаг регулятора' },
   depot_key: { name: 'Ключ от депо', color: '#5b8fb5', acc: 'ключ от депо' },
   shovel: { name: 'Лопата', color: '#8a6a45', acc: 'лопату' },
+  safe_note: { name: 'Листочек с паролем', color: '#fff3c4', acc: 'листочек с паролем' },
+  raft_planks: { name: 'Связка досок', color: '#b07a45', acc: 'связку досок' },
+  raft_rope: { name: 'Канат для плота', color: '#c9a45a', acc: 'канат для плота' },
+  raft_sail: { name: 'Парус для плота', color: '#f3e9d2', acc: 'парус для плота' },
+  sewer_key: { name: 'Ключ от канализации', color: '#3f8f7a', acc: 'ключ от канализации' },
 };
 
-export type RouteId = 'door' | 'car' | 'tunnel';
+export type RouteId = 'door' | 'car' | 'tunnel' | 'train' | 'raft';
 export const ROUTE_ORDER: RouteId[] = ['door', 'car', 'tunnel'];
+export const ROUTE_ORDER_11: RouteId[] = ['door', 'car', 'tunnel', 'train'];
+export const ROUTE_ORDER_12: RouteId[] = ['door', 'car', 'tunnel', 'train', 'raft'];
 
 export const ROUTES: Record<RouteId, { name: string; where: string; items: ItemKind[]; go: string; done: Partial<Record<ItemKind, string>> }> = {
   door: {
@@ -143,6 +151,18 @@ export const ROUTES: Record<RouteId, { name: string; where: string; items: ItemK
   tunnel: {
     name: 'Подземный ход', where: 'подвал', items: ['hammer', 'wrench', 'saw'], go: 'Лезть в подземный ход!',
     done: { hammer: 'Кирпичная кладка разбита! (очень громко...)', wrench: 'Болты откручены — решётка снята.', saw: 'Цепь перепилена.' },
+  },
+  train: {
+    name: 'Паровоз деда', where: 'заброшенная станция', items: ['coal', 'loco_key', 'regulator'], go: 'Дать гудок и уехать на паровозе!',
+    done: { coal: 'Уголь в топке — паровоз начинает пыхтеть!', loco_key: 'Ключ машиниста повернулся в замке.', regulator: 'Рычаг регулятора встал на место.' },
+  },
+  raft: {
+    name: 'Плот в канализации', where: 'подземная река (канализация)', items: ['raft_planks', 'raft_rope', 'raft_sail'], go: 'Оттолкнуться и уплыть по подземной реке!',
+    done: {
+      raft_planks: 'Доски уложены на бревна — дыры в настиле нет!',
+      raft_rope: 'Канат крепко стянул брёвна и парус!',
+      raft_sail: 'Парус поднят — плот готов к отплытию!',
+    },
   },
 };
 
@@ -172,11 +192,12 @@ export interface Settings {
   volume: number;
   voice: boolean;
   minimap: boolean;
+  routesHud: boolean;
   controls: ControlMap;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  version: '1.1',
+  version: '1.2',
   difficulty: 'normal',
   seed: '',
   size: 'medium',
@@ -188,5 +209,6 @@ export const DEFAULT_SETTINGS: Settings = {
   volume: 0.7,
   voice: true,
   minimap: true,
+  routesHud: true,
   controls: DEFAULT_CONTROLS,
 };

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { CS, Difficulty } from './config';
-import { House, Edge, Furn, bfs, edgeFrame, DIRS, edgeOf } from './generator';
+import { House, Edge, Furn, Link, bfs, edgeFrame, DIRS, edgeOf } from './generator';
 import { Physics } from './physics';
 
 export type GState = 'patrol' | 'investigate' | 'chase' | 'search' | 'stunned';
-export type LineKind = 'spot' | 'lost' | 'hear' | 'idle' | 'jam' | 'catch' | 'hide' | 'tv' | 'stun' | 'angry';
+export type LineKind = 'spot' | 'lost' | 'hear' | 'idle' | 'jam' | 'catch' | 'hide' | 'tv' | 'stun' | 'angry' | 'hatch';
 
 export const LINES: Record<LineKind, string[]> = {
   spot: ['Ага! Вот ты где, внучок!', 'А ну стой! Ты суп не доел!', 'Куда без шапки?!', 'Стоять! Пирожки сами себя не съедят!', 'Я всё вижу, я в очках!'],
@@ -17,6 +17,7 @@ export const LINES: Record<LineKind, string[]> = {
   tv: ['Кто включил телевизор?! Электричество нынче дорогое!', 'Опять этот ящик орёт!'],
   stun: ['Ой! Кто стреляет в бабушку?!', 'Ай! Прямо в лоб!', 'Ох... звёздочки...'],
   angry: ['Ну всё, внучок. Доигрался.', 'Дедов арбалет?! Вот я тебя скалкой!', 'Без сладкого останешься! Навсегда!'],
+  hatch: ['Думал, в люк залезешь — и спасёшься?!', 'От бабули и в вентиляции не спрячешься!', 'Сейчас пролезу... ох, спина!', 'Никакие люки от меня не помогут!'],
 };
 
 export interface GrannyWorld {
@@ -26,6 +27,8 @@ export interface GrannyWorld {
   diff: Difficulty;
   player: { x: number; z: number; crouch: boolean; hidden: Furn | null };
   openEdge(e: Edge, sign: number, byGranny: boolean): void;
+  onGrannyHatch?(link: Link): void;
+  grannyCrawl?(): void;
   say(kind: LineKind, who?: Granny): void;
   onCatch(): void;
   grannyStep(): void;
@@ -70,6 +73,9 @@ export class Granny {
   private doorWait = 0;
   private climbT = 0;
   private climbTo = -1;
+  private crawlMode = false;
+  private crawlAnimT = 0;
+  private ventStepT = 0;
   private stuckT = 0;
   private stuckN = 0;
   private lastPos = { x: 0, z: 0 };
@@ -224,6 +230,9 @@ export class Granny {
     this.wait = 2.5;
     this.lastSeen = -99;
     this.climbT = 0;
+    this.crawlMode = false;
+    this.crawlAnimT = 0;
+    this.ventStepT = 0;
     this.stunT = 0;
     this.stars.visible = false;
     this.gunCd = 2.5;
@@ -295,9 +304,34 @@ export class Granny {
     return undefined;
   }
 
-  private isStairs(a: number, b: number): boolean {
+  private canUseHatches(): boolean {
+    return !this.isGrandpa && this.w.version === '1.2' && this.w.diff.id === 'extreme';
+  }
+
+  private findLinkBetween(a: number, b: number): Link | undefined {
     const ls = this.w.house.linkAt.get(a);
-    return !!ls && ls.some((l) => (l.kind === 'stairs' || (l.kind === 'hatch' && this.w.version === '1.2' && this.w.diff.id === 'extreme')) && (l.a === b || l.b === b));
+    return ls?.find((l) => l.a === b || l.b === b);
+  }
+
+  private isStairs(a: number, b: number): boolean {
+    const l = this.findLinkBetween(a, b);
+    return !!l && l.kind === 'stairs';
+  }
+
+  private isHatch(a: number, b: number): Link | undefined {
+    const l = this.findLinkBetween(a, b);
+    if (!l || l.kind !== 'hatch') return undefined;
+    if (l.lockedBy && !l.unlocked) return undefined;
+    // Опущенная лестница на чердак и открытый люк в темницу доступны Бабуле на любой сложности
+    if (l.grannyOk && l.found) return l;
+    if (!this.canUseHatches()) return undefined;
+    return l;
+  }
+
+  private isCrawlEdge(a: number, b: number): Edge | undefined {
+    if (!this.canUseHatches()) return undefined;
+    const e = this.edgeBetween(a, b);
+    return e && (e.type === 'vent' || e.type === 'grate') ? e : undefined;
   }
 
   private walkSpeed() { return this.isGrandpa ? this.w.diff.grannyWalk * 0.68 : this.w.diff.grannyWalk; }
@@ -311,16 +345,60 @@ export class Granny {
     const ph = this.w.physics;
     const cur = this.cellNow;
     const last = this.path.length - 1;
-    if (this.pi > 0 && this.pi <= last && this.isStairs(this.path[this.pi - 1], this.path[this.pi])) {
-      // лестница на другой этаж
-      this.climbT = 1.1;
-      this.climbTo = this.path[this.pi];
+    if (this.pi > 0 && this.pi <= last) {
+      const prevCell = this.path[this.pi - 1], nextCell = this.path[this.pi];
+      if (this.isStairs(prevCell, nextCell)) {
+        // лестница на другой этаж
+        this.climbT = 1.1;
+        this.climbTo = nextCell;
+        this.crawlMode = false;
+        return false;
+      }
+      const hatch = this.isHatch(prevCell, nextCell);
+      if (hatch && Math.hypot(this.x - this.center(prevCell)[0], this.z - this.center(prevCell)[1]) < 0.72) {
+        // v1.2 Кошмар: бабка залезает в люк и пролезает на другой этаж!
+        this.climbT = 1.4;
+        this.climbTo = nextCell;
+        this.crawlMode = true;
+        this.crawlAnimT = 2.6;
+        this.w.onGrannyHatch?.(hatch);
+        this.w.grannyCrawl?.();
+        if (this.w.dist(this.x, this.z, this.w.player.x, this.w.player.z) < 15) this.say('hatch', true);
+        return false;
+      }
+      const crawlE = this.isCrawlEdge(prevCell, nextCell);
+      if (crawlE && !this.crawlMode) {
+        const fr = edgeFrame(crawlE);
+        if (Math.hypot(fr.x - this.x, fr.z - this.z) < 1.45) {
+          if (crawlE.type === 'grate' && !crawlE.open) {
+            crawlE.locked = false;
+            const side = (this.x - fr.x) * fr.nx + (this.z - fr.z) * fr.nz > 0 ? 1 : -1;
+            this.w.openEdge(crawlE, side, true);
+          }
+          this.crawlMode = true;
+          this.ventStepT = 0.85;
+          this.crawlAnimT = 2.3;
+          this.w.grannyCrawl?.();
+          if (this.w.dist(this.x, this.z, this.w.player.x, this.w.player.z) < 15) this.say('hatch', true);
+          return false;
+        }
+      }
+    }
+    if (this.ventStepT > 0) {
+      this.ventStepT -= dt;
+      this.crawlMode = true;
+      if (this.ventStepT <= 0) {
+        const targetCell = this.pi <= last ? this.path[this.pi] : cur;
+        [this.x, this.z] = this.center(targetCell);
+        this.pi = Math.min(last, this.pi + 1);
+        this.w.grannyStep();
+      }
       return false;
     }
     if (this.pi <= last) {
       const a = this.pi > 0 ? this.path[this.pi - 1] : cur;
       const e = this.edgeBetween(a, this.path[this.pi]);
-      if (e && (e.type === 'door' || e.type === 'locked' || e.type === 'shelf' || e.type === 'carpet' || e.type === 'boarded') && !e.open && !e.locked) {
+      if (e && (e.type === 'door' || e.type === 'locked' || e.type === 'shelf' || e.type === 'carpet' || e.type === 'boarded' || e.type === 'clockpass' || e.type === 'fridgepass') && !e.open && !e.locked) {
         const fr = edgeFrame(e);
         if (Math.hypot(fr.x - this.x, fr.z - this.z) < 1.6) {
           const side = (this.x - fr.x) * fr.nx + (this.z - fr.z) * fr.nz > 0 ? 1 : -1;
@@ -331,9 +409,10 @@ export class Granny {
       }
     }
     this.smoothT -= dt;
-    if (this.smoothT <= 0) {
+    if (this.smoothT <= 0 && !this.crawlMode) {
       this.smoothT = 0.2;
       for (let j = Math.min(last, this.pi + 3); j > this.pi; j--) {
+        if (this.pi > 0 && (this.isHatch(this.path[this.pi - 1], this.path[this.pi]) || this.isCrawlEdge(this.path[this.pi - 1], this.path[this.pi]))) break;
         const [wx, wz] = this.center(this.path[j]);
         if (Math.abs(wx - this.x) + Math.abs(wz - this.z) < 12 && ph.walkClear(this.x, this.z, wx, wz, 0.3)) { this.pi = j; break; }
       }
@@ -344,16 +423,17 @@ export class Granny {
       if (this.exact) { wx = this.tx; wz = this.tz; } else [wx, wz] = this.center(this.path[last]);
     } else [wx, wz] = this.center(this.path[Math.min(this.pi, last)]);
     const dx = wx - this.x, dz = wz - this.z, d = Math.hypot(dx, dz);
-    if (d < (final ? 0.4 : 0.25)) {
-      if (final) return true;
+    if (d < (final ? 0.4 : 0.28)) {
+      if (final) { this.crawlMode = false; return true; }
       this.pi++;
+      if (this.pi > last) this.crawlMode = false;
       return false;
     }
-    const step = Math.min(d, speed * dt);
+    const step = Math.min(d, (this.crawlMode ? speed * 0.85 : speed) * dt);
     const ox = this.x, oz = this.z;
     this.x += (dx / d) * step;
     this.z += (dz / d) * step;
-    ph.resolve(this, 0.27, false);
+    ph.resolve(this, 0.27, this.crawlMode);
     const moved = Math.hypot(this.x - ox, this.z - oz);
     this.stepAcc += moved;
     this.phase += moved * 5.2;
@@ -430,6 +510,9 @@ export class Granny {
     this.sees = false;
     this.knowsHide = false;
     this.climbT = 0;
+    this.ventStepT = 0;
+    this.crawlMode = false;
+    this.crawlAnimT = 0;
     this.stars.visible = true;
     this.say('stun', true);
   }
@@ -490,6 +573,10 @@ export class Granny {
       this.animate(dt);
       this.sync();
       return;
+    }
+    if (this.crawlAnimT > 0 && this.climbT <= 0 && this.ventStepT <= 0) {
+      this.crawlAnimT = Math.max(0, this.crawlAnimT - dt);
+      if (this.crawlAnimT <= 0) this.crawlMode = false;
     }
     if (this.climbT > 0) {
       this.climbT -= dt;
@@ -634,13 +721,15 @@ export class Granny {
   animate(dt: number) {
     const stunned = this.state === 'stunned';
     const chase = (this.state === 'chase' || this.scare) && !stunned;
+    const crawling = !stunned && (this.crawlAnimT > 0 || this.ventStepT > 0 || (this.climbT > 0 && this.crawlAnimT > 0));
     const sw = Math.sin(this.phase);
     const amp = this.moving ? 1 : 0;
     this.footL.position.z = 0.05 + sw * 0.13 * amp;
     this.footR.position.z = 0.05 - sw * 0.13 * amp;
-    this.body.position.y = Math.abs(sw) * 0.03 * amp;
-    const lean = stunned ? -0.22 + Math.sin(this.time * 3) * 0.06 : this.scare ? 0.1 : chase ? 0.2 : 0.09;
-    this.body.rotation.x += (lean - this.body.rotation.x) * Math.min(1, dt * 6);
+    const targetY = crawling ? -0.48 + Math.abs(sw) * 0.03 : Math.abs(sw) * 0.03 * amp;
+    this.body.position.y += (targetY - this.body.position.y) * Math.min(1, dt * 9);
+    const lean = crawling ? 0.92 : stunned ? -0.22 + Math.sin(this.time * 3) * 0.06 : this.scare ? 0.1 : chase ? 0.2 : 0.09;
+    this.body.rotation.x += (lean - this.body.rotation.x) * Math.min(1, dt * 7);
     this.body.rotation.z = stunned ? Math.sin(this.time * 2.3) * 0.08 : 0;
     this.armL.rotation.x = this.isGrandpa ? -1.35 + (this.aimT > 0 ? -0.15 : 0) : stunned ? 0.2 : sw * 0.5 * amp;
     if (this.isGrandpa) { this.armL.rotation.z = -0.25; this.armR.rotation.z = 0.28; }

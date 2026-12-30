@@ -235,6 +235,60 @@ export class Sound {
   paper() {
     this.noise(0.25, { vol: 0.12, freq: 2500, type: 'bandpass', q: 0.7 });
   }
+  dogBark(dist: number, pan: number) {
+    const v = Math.min(0.45, 1.8 / (1 + dist * dist * 0.08));
+    if (v < 0.015) return;
+    for (const d of [0, 0.22]) {
+      this.tone(240 + Math.random() * 40, 0.14, { type: 'sawtooth', vol: v * 0.75, to: 115, delay: d, pan });
+      this.tone(420, 0.09, { type: 'triangle', vol: v * 0.5, to: 190, delay: d + 0.015, pan });
+      this.noise(0.11, { vol: v * 0.55, freq: 950, type: 'bandpass', q: 1.8, delay: d, pan });
+    }
+  }
+  dogHappyBark(dist: number, pan: number) {
+    const v = Math.min(0.38, 1.5 / (1 + dist * dist * 0.08));
+    if (v < 0.015) return;
+    for (const [f, d] of [[340, 0], [430, 0.16]] as [number, number][]) {
+      this.tone(f, 0.11, { type: 'triangle', vol: v * 0.7, to: f * 0.65, delay: d, pan });
+      this.noise(0.08, { vol: v * 0.35, freq: 1400, type: 'bandpass', q: 2.2, delay: d, pan });
+    }
+  }
+  dogEat(dist: number, pan: number) {
+    const v = Math.min(0.22, 1.0 / (1 + dist * dist * 0.12));
+    if (v < 0.01) return;
+    for (let i = 0; i < 3; i++) {
+      this.noise(0.06, { vol: v, freq: 1200 + i * 250, type: 'bandpass', q: 2.5, delay: i * 0.12, pan });
+      this.tone(260 + i * 35, 0.05, { vol: v * 0.4, to: 180, delay: i * 0.12 + 0.02, pan });
+    }
+  }
+  stoneSlide() {
+    this.noise(0.95, { vol: 0.38, freq: 260, to: 140, q: 1.2 });
+    this.tone(68, 0.9, { type: 'sawtooth', vol: 0.18, to: 42 });
+    this.noise(0.35, { vol: 0.22, freq: 700, type: 'bandpass', q: 1.8, delay: 0.12 });
+  }
+  keypadBeep(high = false) {
+    this.tone(high ? 960 : 720, 0.07, { type: 'triangle', vol: 0.14, to: high ? 1020 : 680 });
+    this.noise(0.02, { vol: 0.12, freq: 2800, type: 'highpass' });
+  }
+  wrongCode() {
+    this.tone(180, 0.16, { type: 'sawtooth', vol: 0.16, to: 130 });
+    this.tone(150, 0.22, { type: 'square', vol: 0.14, to: 110, delay: 0.18 });
+  }
+  safeOpen() {
+    this.noise(0.06, { vol: 0.32, freq: 1800, type: 'bandpass', q: 2 });
+    this.tone(220, 0.12, { type: 'square', vol: 0.14, to: 140, delay: 0.06 });
+    this.noise(0.08, { vol: 0.3, freq: 1200, delay: 0.18 });
+    this.tone(587, 0.22, { type: 'triangle', vol: 0.15, delay: 0.26 });
+    this.tone(880, 0.32, { type: 'triangle', vol: 0.16, delay: 0.38 });
+  }
+  splash() {
+    this.noise(0.5, { vol: 0.3, freq: 900, to: 300, q: 0.9 });
+    this.noise(0.35, { vol: 0.2, freq: 1800, type: 'bandpass', q: 1.4, delay: 0.14 });
+    this.tone(180, 0.3, { type: 'triangle', vol: 0.12, to: 80, delay: 0.06 });
+  }
+  raftCreak() {
+    this.noise(0.3, { vol: 0.16, freq: 500, type: 'bandpass', q: 2 });
+    this.tone(140, 0.25, { type: 'sawtooth', vol: 0.07, to: 95 });
+  }
   mumble(len: number, dist: number, pan: number) {
     const v = Math.min(0.14, 0.5 / (1 + dist * 0.25));
     const n = Math.min(14, 3 + Math.floor(len / 3));

@@ -10,7 +10,7 @@ export function ItemIcon({ kind, size = 30 }: { kind: ItemKind; size?: number })
       <path d={d} fill="none" stroke={col} strokeWidth={w} strokeLinecap="round" />
     </>
   );
-  if (kind.startsWith('key_') || kind === 'master' || kind === 'car_key' || kind === 'shed_key' || kind === 'loco_key' || kind === 'depot_key') {
+  if (kind.startsWith('key_') || kind === 'master' || kind === 'car_key' || kind === 'shed_key' || kind === 'loco_key' || kind === 'depot_key' || kind === 'sewer_key') {
     return (
       <svg {...common}>
         {rod('M15 16h14M24 16v6M28.5 16v4', c, 3.5)}
@@ -20,6 +20,7 @@ export function ItemIcon({ kind, size = 30 }: { kind: ItemKind; size?: number })
         {kind === 'master' && <path d="M6 24l-3 6h7l-1-6z" fill="#b3123a" stroke={ink} strokeWidth="1.2" />}
         {kind === 'loco_key' && <rect x="3" y="10" width="11" height="12" rx="2" fill="#2f5d50" stroke={ink} strokeWidth="1.4" />}
         {kind === 'depot_key' && <path d="M4 24h9v6H4z" fill="#fff4e0" stroke={ink} strokeWidth="1.2" />}
+        {kind === 'sewer_key' && <path d="M3 22l5 2 5-2-2 6H5z" fill="#2f6f5f" stroke={ink} strokeWidth="1.3" />}
       </svg>
     );
   }
@@ -131,6 +132,48 @@ export function ItemIcon({ kind, size = 30 }: { kind: ItemKind; size?: number })
           <path d="M17 19l8 2 2 8-8-2z" fill="#6b747d" stroke={ink} strokeWidth="1.6" strokeLinejoin="round" />
         </svg>
       );
+    case 'safe_note':
+      return (
+        <svg {...common}>
+          <path d="M6 4h15l5 5v19H6z" fill={c} stroke={ink} strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M21 4v5h5" fill="#efe0a8" stroke={ink} strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M10 13h12M10 18h12M10 23h8" stroke="#8ab4cf" strokeWidth="1.2" />
+          <path d="M11 12.5l2.5 6M15.5 12.5c2 0 2.5 2 0 3.5s-2 3.5 0 3.5M20 13.5l2 4.5" stroke="#b3123a" strokeWidth="2" strokeLinecap="round" fill="none" />
+        </svg>
+      );
+    case 'raft_planks':
+      return (
+        <svg {...common}>
+          <g stroke={ink} strokeWidth="1.5" strokeLinejoin="round">
+            <path d="M4 10h24l-1.5 5H5.5z" fill="#c4935f" />
+            <path d="M5 16h24l-1.5 5H6.5z" fill="#a87644" />
+            <path d="M6 22h24l-1.5 5H7.5z" fill="#b07a45" />
+          </g>
+          <path d="M9 9.5v18M23 9.5v18" stroke="#8a6a3d" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="9" cy="18" r="1.4" fill="#4a5560" stroke={ink} strokeWidth="0.8" />
+          <circle cx="23" cy="18" r="1.4" fill="#4a5560" stroke={ink} strokeWidth="0.8" />
+        </svg>
+      );
+    case 'raft_rope':
+      return (
+        <svg {...common}>
+          <circle cx="15" cy="17" r="9" fill="none" stroke={ink} strokeWidth="5.2" />
+          <circle cx="15" cy="17" r="9" fill="none" stroke={c} strokeWidth="2.8" />
+          <circle cx="15" cy="17" r="5.2" fill="none" stroke={ink} strokeWidth="4.4" />
+          <circle cx="15" cy="17" r="5.2" fill="none" stroke="#b8934e" strokeWidth="2.2" />
+          <path d="M22 23c3 2 5 1 6-1" fill="none" stroke={ink} strokeWidth="4.4" strokeLinecap="round" />
+          <path d="M22 23c3 2 5 1 6-1" fill="none" stroke={c} strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+      );
+    case 'raft_sail':
+      return (
+        <svg {...common}>
+          <path d="M5 8c7-3 15-3 22 0v16c-7 3-15 3-22 0z" fill={c} stroke={ink} strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M5 15c7-2.4 15-2.4 22 0" fill="none" stroke="#b3123a" strokeWidth="3" />
+          <path d="M8 10.5c5-1.8 11-1.8 16 0M8 21.5c5 1.8 11 1.8 16 0" fill="none" stroke="#c9b68a" strokeWidth="1.2" />
+          <path d="M4 8v16M28 8v16" stroke="#8a5f36" strokeWidth="2.6" strokeLinecap="round" />
+        </svg>
+      );
     case 'map':
       return (
         <svg {...common}>
@@ -156,6 +199,18 @@ export function EyeIcon({ open, size = 34 }: { open: number; size?: number }) {
     <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden>
       <path d={`M3 20 Q20 ${20 - h * 1.7} 37 20 Q20 ${20 + h * 1.7} 3 20Z`} fill="#fffaf0" stroke="#3a1e24" strokeWidth="2.4" strokeLinejoin="round" />
       {open > 0.15 && <circle cx="20" cy="20" r={Math.min(6, h * 0.75)} fill={open > 0.95 ? '#b3123a' : '#3a1e24'} />}
+    </svg>
+  );
+}
+
+export function DogIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 7l3 3v7a4 4 0 0 0 8 0v-7l3-3-2-2-3 2h-4L7 5z" fill="#a86838" stroke="#3a1e24" strokeWidth="1.6" strokeLinejoin="round" />
+      <circle cx="10" cy="12" r="1.2" fill="#3a1e24" />
+      <circle cx="14" cy="12" r="1.2" fill="#3a1e24" />
+      <ellipse cx="12" cy="15" rx="2" ry="1.4" fill="#3a1e24" />
+      <path d="M8 18.5h8" stroke="#b3123a" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
   );
 }

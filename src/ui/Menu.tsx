@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { DIFFICULTIES, DIFF_ORDER, SIZES, SIZE_ORDER, Settings } from '../game/config';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ControlMap, DEFAULT_CONTROLS, DIFFICULTIES, DIFF_ORDER, SIZES, SIZE_ORDER, Settings } from '../game/config';
 import { randomSeedName } from '../game/rng';
 import { DiceIcon } from './Icons';
 import art from '../assets/menu.jpg';
@@ -25,6 +26,82 @@ const CONTROLS: [string, string][] = [
   ['Esc', 'пауза'],
 ];
 
+const CONTROL_LABELS: [keyof ControlMap, string][] = [
+  ['forward', 'Вперёд'],
+  ['backward', 'Назад'],
+  ['left', 'Влево'],
+  ['right', 'Вправо'],
+  ['interact', 'Действие (E)'],
+  ['use', 'Применить в руке (R)'],
+  ['crouch', 'Красться / ползти'],
+  ['flashlight', 'Фонарик'],
+  ['sprint', 'Бежать'],
+  ['map', 'План этажа'],
+  ['pause', 'Пауза'],
+];
+
+function formatKey(code: string): string {
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return 'Num' + code.slice(6);
+  const map: Record<string, string> = {
+    ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl',
+    AltLeft: 'Alt', AltRight: 'Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+    Space: 'Space', Escape: 'Esc', Enter: 'Enter', Backspace: 'Backspace', Tab: 'Tab',
+  };
+  return map[code] ?? code;
+}
+
+function ControlsEditor({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
+  const [capturing, setCapturing] = useState<keyof ControlMap | null>(null);
+
+  useEffect(() => {
+    if (!capturing) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape') {
+        setCapturing(null);
+        return;
+      }
+      onChange({ ...settings, controls: { ...settings.controls, [capturing]: e.code } });
+      setCapturing(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [capturing, onChange, settings]);
+
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-xs font-bold uppercase tracking-wider text-ink-soft">Клавиши управления</legend>
+      <div className="grid gap-1.5">
+        {CONTROL_LABELS.map(([key, label]) => {
+          const active = capturing === key;
+          return (
+            <div key={key} className="flex items-center justify-between gap-2 rounded-lg border-2 border-ink/20 bg-white/60 px-2.5 py-1.5">
+              <span className="text-sm font-medium">{label}</span>
+              <button
+                type="button"
+                aria-pressed={active}
+                onClick={() => setCapturing(active ? null : key)}
+                className={`min-h-[34px] min-w-[92px] rounded-md border-2 border-ink px-2 text-xs font-bold ${active ? 'bg-jam text-linen' : 'bg-white hover:bg-sun/40'}`}
+              >
+                {active ? 'Нажми клавишу…' : formatKey(settings.controls[key])}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button type="button" className="btn !min-h-[36px] !px-3 text-xs" onClick={() => onChange({ ...settings, controls: DEFAULT_CONTROLS })}>
+          Сбросить по умолчанию
+        </button>
+        <span className="text-xs text-ink-soft">Нажми на кнопку клавиши и затем нажми нужную клавишу. Esc — отмена.</span>
+      </div>
+    </fieldset>
+  );
+}
+
 function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex min-h-[40px] cursor-pointer items-start gap-2.5 rounded-lg border-2 border-ink/20 bg-white/60 px-3 py-2 text-sm font-medium hover:bg-white">
@@ -37,14 +114,38 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint?: stri
   );
 }
 
+function ControlsModal({ settings, onChange, onClose }: { settings: Settings; onChange: (s: Settings) => void; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.code === 'Escape') { e.preventDefault(); onClose(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="fixed inset-0 z-[100] grid place-items-center bg-ink/60 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Настройка клавиш">
+      <div className="scroll-soft max-h-[88vh] w-full max-w-[520px] overflow-y-auto rounded-xl border-2 border-ink bg-linen p-4 shadow-[4px_4px_0_#3a1e24] sm:p-5">
+        <div className="mb-2 flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink-soft">Настройки · управление</p>
+            <h2 className="title-jam text-3xl">Клавиши</h2>
+          </div>
+          <button type="button" className="btn !min-h-[36px] !px-3 text-xs" onClick={onClose}>Закрыть (Esc)</button>
+        </div>
+        <ControlsEditor settings={settings} onChange={onChange} />
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export function SettingsFields({ settings, onChange, inGame = false }: { settings: Settings; onChange: (s: Settings) => void; inGame?: boolean }) {
+  const [keysOpen, setKeysOpen] = useState(false);
   return (
     <div className="grid gap-3">
       {!inGame && (
         <fieldset>
           <legend className="mb-1.5 text-xs font-bold uppercase tracking-wider text-ink-soft">Версия игры</legend>
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Версия игры">
-            {([['1.0', 'Классика: дом и подвал'], ['1.1', 'Двор, сарай, чердак, темница, станция'], ['1.2', 'Собака, новые тайники; на Экстриме бабка лезет в люки']] as const).map(([v, desc]) => {
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Версия игры">
+            {([['1.0', 'Классика: дом и подвал'], ['1.1', 'Двор, сарай, чердак, темница, станция, поезд'], ['1.2', 'Пёс и варенье, факел и сейф, кирпич и земляные тоннели с плотом, люки на Кошмаре']] as const).map(([v, desc]) => {
               const on = settings.version === v;
               return (
                 <button key={v} type="button" role="radio" aria-checked={on} onClick={() => onChange({ ...settings, version: v })}
@@ -57,7 +158,7 @@ export function SettingsFields({ settings, onChange, inGame = false }: { setting
           </div>
         </fieldset>
       )}
-      <Toggle label="Темнота" hint="Почти кромешная ночь: фонарик (F) светит неглубоко и иногда барахлит." checked={settings.dark} onChange={(v) => onChange({ ...settings, dark: v })} />
+      {!inGame && <Toggle label="Темнота" hint="Почти кромешная ночь: фонарик (F) светит неглубоко и иногда барахлит." checked={settings.dark} onChange={(v) => onChange({ ...settings, dark: v })} />}
       <label className="grid gap-1 text-sm font-medium">
         <span className="flex justify-between"><span>Чувствительность мыши</span><span className="tabular-nums text-ink-soft">{settings.sens.toFixed(1)}×</span></span>
         <input className="range" type="range" min={0.3} max={2.5} step={0.1} value={settings.sens}
@@ -68,8 +169,8 @@ export function SettingsFields({ settings, onChange, inGame = false }: { setting
         <input className="range" type="range" min={0} max={1} step={0.05} value={settings.volume}
           onChange={(e) => onChange({ ...settings, volume: Number(e.target.value) })} />
       </label>
-      <Toggle label="Бабка" hint="Снять галочку — и бабули не будет на любой сложности. Дом останется с замками, капканов не будет." checked={settings.granny} onChange={(v) => onChange({ ...settings, granny: v })} />
-      <Toggle label="Второй враг — дед" hint="Медленнее бабки, глухой, но видит далеко и стреляет из дробовика. Дробь не проходит сквозь стены и закрытые двери." checked={settings.grandpa} onChange={(v) => onChange({ ...settings, grandpa: v })} />
+      {!inGame && <Toggle label="Бабка" hint="Снять галочку — и бабули не будет на любой сложности. Дом останется с замками, капканов не будет." checked={settings.granny} onChange={(v) => onChange({ ...settings, granny: v })} />}
+      {!inGame && <Toggle label="Второй враг — дед" hint="Медленнее бабки, глухой, но видит далеко и стреляет из дробовика. Дробь не проходит сквозь стены и закрытые двери." checked={settings.grandpa} onChange={(v) => onChange({ ...settings, grandpa: v })} />}
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
         <label className="flex min-h-[32px] items-center gap-2">
           <input type="checkbox" className="size-5 accent-jam" checked={settings.voice} onChange={(e) => onChange({ ...settings, voice: e.target.checked })} />
@@ -79,7 +180,13 @@ export function SettingsFields({ settings, onChange, inGame = false }: { setting
           <input type="checkbox" className="size-5 accent-jam" checked={settings.minimap} onChange={(e) => onChange({ ...settings, minimap: e.target.checked })} />
           План этажа на экране
         </label>
+        <label className="flex min-h-[32px] items-center gap-2">
+          <input type="checkbox" className="size-5 accent-jam" checked={settings.routesHud} onChange={(e) => onChange({ ...settings, routesHud: e.target.checked })} />
+          Окно побегов на экране
+        </label>
       </div>
+      <button type="button" className="btn !min-h-[44px] text-sm" onClick={() => setKeysOpen(true)}>Настройка клавиш</button>
+      {keysOpen && <ControlsModal settings={settings} onChange={onChange} onClose={() => setKeysOpen(false)} />}
     </div>
   );
 }
@@ -138,12 +245,12 @@ export default function Menu({ settings, onChange, onPlay }: Props) {
                     );
                   })}
                 </div>
-                <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Версия дома">
-                  {([['1.0', 'Старая версия: только дом и подвал'], ['1.1', 'Двор, сарай, чердак, темница и тайники'], ['1.2', 'Собака, новые тайники; на Экстриме бабка лезет в люки']] as const).map(([v, desc]) => {
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Версия дома">
+                  {([['1.0', 'Старая версия: только дом и подвал'], ['1.1', 'Двор, сарай, чердак, темница, станция, поезд'], ['1.2', 'Пёс и варенье, факел и сейф, кирпич и земляные тоннели с плотом, люки на Кошмаре']] as const).map(([v, desc]) => {
                     const on = settings.version === v;
                     return (
                       <button key={v} type="button" role="radio" aria-checked={on} onClick={() => onChange({ ...settings, version: v })} className={seg(on)}>
-                        Версия {v}
+                        Версия {v}{v === '1.2' ? ' ★' : ''}
                         <span className={sub(on)}>{desc}</span>
                       </button>
                     );
@@ -186,7 +293,14 @@ export default function Menu({ settings, onChange, onPlay }: Props) {
                     <li><b>Входная дверь</b> — снять замок, оторвать доски, перекусить сигнализацию.</li>
                     <li><b>Машина деда в гараже</b> — ключ зажигания, бензин, аккумулятор.</li>
                     <li><b>Подземный ход в подвале</b> — разбить кладку молотком, снять решётку.</li>
+                    {settings.version !== '1.0' && <li><b>Паровоз деда на станции</b> — уголь, ключ машиниста и рычаг регулятора (в v1.2 могут лежать где угодно).</li>}
+                    {settings.version === '1.2' && <li><b>Плот в земляных тоннелях (v1.2)</b> — найти потайной кирпич в темнице, отпереть люк ключом от канализации, прокопать земляные стены, собрать доски, канат и парус и уплыть по подземной реке!</li>}
                   </ul>
+                  {settings.version === '1.2' && (
+                    <div className="rounded-lg border-2 border-ink bg-sun/35 px-3 py-2 text-xs leading-relaxed">
+                      <b className="uppercase tracking-wider text-jam">Новое в версии 1.2:</b> во дворе бегает <b>пёс</b> — отвлекай его брошенной <b>банкой варенья</b> (ПКМ), и он побежит к остаткам банки (на Кошмаре вылизывает быстрее!); в <b>темнице</b> один из факелов опускается и открывает тайную комнату с <b>сейфом</b> (пароль записан на листочке в случайном месте дома, листочек остаётся лежать на месте); один кирпич в стене темницы чуть отличается — нажми на него, за стеной люк на замке, а за ним <b>земляные тоннели</b> с рекой и плотом (земляные стены и кучи земли прокапываются лопатой); а на сложности <b>Кошмар</b> Бабуля научилась пролезать в люки!
+                    </div>
+                  )}
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
                     {CONTROLS.map(([k, v]) => (
                       <div key={k} className="contents">

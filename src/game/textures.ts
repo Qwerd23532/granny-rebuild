@@ -37,9 +37,9 @@ export interface WallStyle {
   base: string;
   accent: string;
   accent2: string;
-  pattern: 'stripes' | 'flowers' | 'dots' | 'diamonds' | 'hearts' | 'tile' | 'planks' | 'brick' | 'blocks' | 'glass' | 'stone' | 'nursery';
+  pattern: 'stripes' | 'flowers' | 'dots' | 'diamonds' | 'hearts' | 'tile' | 'planks' | 'brick' | 'blocks' | 'glass' | 'stone' | 'nursery' | 'earth';
   wainscot?: string;
-  floor: 'wood' | 'woodDark' | 'tileY' | 'tileB' | 'concrete' | 'grass' | 'cobble';
+  floor: 'wood' | 'woodDark' | 'tileY' | 'tileB' | 'concrete' | 'grass' | 'cobble' | 'dirt';
 }
 
 export const ROOM_STYLE: Record<RoomType, WallStyle> = {
@@ -67,6 +67,9 @@ export const ROOM_STYLE: Record<RoomType, WallStyle> = {
   station: { base: '#d9d2c2', accent: '#c9c0ab', accent2: '#e5c84b', pattern: 'blocks', floor: 'concrete' },
   shed: { base: '#c97456', accent: '#b76348', accent2: '#a4553d', pattern: 'planks', floor: 'woodDark' },
   yard: { base: '#f4e6c8', accent: '#eadab6', accent2: '#d9c49a', pattern: 'planks', floor: 'grass' },
+  saferoom: { base: '#4a3d42', accent: '#73575e', accent2: '#d9aa45', pattern: 'blocks', floor: 'concrete' },
+  sewer: { base: '#6d4c33', accent: '#7f5b3d', accent2: '#4a3122', pattern: 'earth', floor: 'dirt' },
+  river: { base: '#4c3728', accent: '#5c4531', accent2: '#33241a', pattern: 'earth', floor: 'dirt' },
 };
 
 /** Обои на всю высоту стены: 1.2 м × WH */
@@ -243,6 +246,48 @@ export function wallTexture(st: WallStyle): THREE.CanvasTexture {
     g.fillStyle = '#3a2c22';
     g.fillRect(0, 0, 1.2, 0.09);
   }
+  if (st.pattern === 'earth') {
+    // земляной тоннель: слоистый грунт, мелкие камни, корни и потёки
+    g.fillStyle = st.base;
+    g.fillRect(0, 0, 1.2, WH);
+    let row = 0;
+    for (let y = -0.1; y < WH + 0.2; y += 0.16, row++) {
+      g.fillStyle = row % 2 ? st.accent : st.accent2;
+      g.globalAlpha = 0.5;
+      g.beginPath();
+      g.moveTo(0, y);
+      for (let x = 0; x <= 1.2; x += 0.12) {
+        g.lineTo(x, y + Math.sin((x + row * 0.37) * 9) * 0.028);
+      }
+      g.lineTo(1.2, y + 0.05);
+      g.lineTo(0, y + 0.05);
+      g.closePath();
+      g.fill();
+      g.globalAlpha = 1;
+    }
+    // камешки и корни
+    for (let i = 0; i < 60; i++) {
+      const x = rng.next() * 1.2, y = rng.next() * WH;
+      if (rng.chance(0.6)) {
+        g.fillStyle = rng.chance(0.5) ? '#8a6a4c' : '#3d2a1c';
+        g.beginPath();
+        g.ellipse(x, y, 0.018 + rng.next() * 0.022, 0.012 + rng.next() * 0.016, rng.next() * 3, 0, 7);
+        g.fill();
+      } else {
+        g.strokeStyle = 'rgba(52,34,22,0.65)';
+        g.lineWidth = 0.008 + rng.next() * 0.008;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.quadraticCurveTo(x + 0.06, y + 0.1, x - 0.03, y + 0.22);
+        g.stroke();
+      }
+    }
+    // тёмный сырой цоколь и нависающий сверху пласт
+    g.fillStyle = 'rgba(30,20,14,0.55)';
+    g.fillRect(0, 0, 1.2, 0.14);
+    g.fillStyle = 'rgba(24,15,10,0.6)';
+    g.fillRect(0, WH - 0.22, 1.2, 0.22);
+  }
   if (st.pattern === 'nursery') {
     for (let x = 0; x < 1.2; x += 0.2) {
       g.fillStyle = (Math.round(x / 0.2) % 2 === 0) ? st.accent : st.accent2;
@@ -374,6 +419,37 @@ export function concreteFloor(): THREE.CanvasTexture {
   g.strokeStyle = 'rgba(50,45,40,0.3)';
   g.lineWidth = 1;
   g.beginPath(); g.moveTo(30, 60); g.lineTo(90, 110); g.lineTo(120, 190); g.lineTo(180, 230); g.stroke();
+  return tex(c);
+}
+
+/** Утоптанная земля в подземных тоннелях канализации */
+export function dirtFloor(): THREE.CanvasTexture {
+  const [c, g] = mk(256, 256);
+  const rng = new RNG('dirt-floor');
+  g.fillStyle = '#6a4a32';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 90; i++) {
+    const x = rng.next() * 256, y = rng.next() * 256, r = 8 + rng.next() * 34;
+    g.fillStyle = rng.chance(0.5) ? `rgba(120,88,58,${0.10 + rng.next() * 0.2})` : `rgba(60,40,26,${0.10 + rng.next() * 0.22})`;
+    g.beginPath();
+    g.ellipse(x, y, r, r * (0.5 + rng.next() * 0.5), rng.next() * 3, 0, 7);
+    g.fill();
+  }
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = rng.chance(0.5) ? `rgba(226,200,160,${rng.next() * 0.16})` : `rgba(34,22,14,${rng.next() * 0.22})`;
+    g.fillRect(rng.next() * 256, rng.next() * 256, 1 + rng.next() * 2, 1 + rng.next() * 2);
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = rng.next() * 256, y = rng.next() * 256, r = 1.5 + rng.next() * 3.5;
+    g.fillStyle = rng.chance(0.5) ? '#8a6a4c' : '#3d2a1c';
+    g.beginPath();
+    g.ellipse(x, y, r, r * 0.7, rng.next() * 3, 0, 7);
+    g.fill();
+  }
+  // влажные потёки и следы
+  g.strokeStyle = 'rgba(40,28,18,0.28)';
+  g.lineWidth = 2;
+  g.strokeRect(1, 1, 254, 254);
   return tex(c);
 }
 
@@ -752,6 +828,88 @@ export function clockFaceTex(): THREE.CanvasTexture {
   g.fillStyle = '#d4aa48';
   g.beginPath(); g.arc(cx, cy, 18, 0, 7); g.fill();
   g.strokeStyle = '#3a2410'; g.lineWidth = 3; g.stroke();
+  return tex(c, false);
+}
+
+/** Панель кодового замка для дверцы сейфа */
+export function safeFaceTex(): THREE.CanvasTexture {
+  const [c, g] = mk(256, 256);
+  // тёмная сталь с вертикальным градиентом и заклёпками
+  const bg = g.createLinearGradient(0, 0, 0, 256);
+  bg.addColorStop(0, '#2f4650');
+  bg.addColorStop(0.55, '#25373f');
+  bg.addColorStop(1, '#1b2a31');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 256, 256);
+  // латунная окантовка панели
+  g.strokeStyle = '#c99a3c';
+  g.lineWidth = 7;
+  g.strokeRect(9, 9, 238, 238);
+  g.strokeStyle = 'rgba(255,232,170,0.55)';
+  g.lineWidth = 2;
+  g.strokeRect(17, 17, 222, 222);
+  for (const [rx, ry] of [[28, 28], [228, 28], [28, 228], [228, 228]]) {
+    g.fillStyle = '#c99a3c';
+    g.beginPath(); g.arc(rx, ry, 6.5, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,240,190,0.7)';
+    g.beginPath(); g.arc(rx - 2, ry - 2, 2.4, 0, 7); g.fill();
+  }
+  // фирменная табличка
+  g.fillStyle = '#d7b35a';
+  g.fillRect(56, 30, 144, 30);
+  g.fillStyle = '#3a2b10';
+  g.font = 'bold 17px Georgia, serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('БАБУЛЯ-СЕЙФ', 128, 46);
+  // большой кодовый диск слева
+  const dx = 78, dy = 150;
+  g.fillStyle = '#1d2b31';
+  g.beginPath(); g.arc(dx, dy, 52, 0, 7); g.fill();
+  g.strokeStyle = '#c99a3c'; g.lineWidth = 5; g.stroke();
+  g.fillStyle = '#d7b35a';
+  g.beginPath(); g.arc(dx, dy, 39, 0, 7); g.fill();
+  g.fillStyle = '#2a2011';
+  g.beginPath(); g.arc(dx, dy, 33, 0, 7); g.fill();
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    g.strokeStyle = i % 5 === 0 ? '#ffe9a8' : 'rgba(255,233,168,0.45)';
+    g.lineWidth = i % 5 === 0 ? 2.6 : 1.2;
+    g.beginPath();
+    g.moveTo(dx + Math.cos(a) * (i % 5 === 0 ? 26 : 29), dy + Math.sin(a) * (i % 5 === 0 ? 26 : 29));
+    g.lineTo(dx + Math.cos(a) * 34, dy + Math.sin(a) * 34);
+    g.stroke();
+  }
+  g.fillStyle = '#e8c055';
+  g.beginPath(); g.arc(dx, dy, 11, 0, 7); g.fill();
+  g.fillStyle = '#2a2011';
+  g.beginPath(); g.arc(dx, dy, 4, 0, 7); g.fill();
+  // указатель-риска над диском
+  g.fillStyle = '#b3123a';
+  g.beginPath(); g.moveTo(dx, dy - 56); g.lineTo(dx - 7, dy - 42); g.lineTo(dx + 7, dy - 42); g.closePath(); g.fill();
+  // клавиатура справа
+  g.fillStyle = '#0f1a1e';
+  g.fillRect(148, 78, 88, 152);
+  g.strokeStyle = '#c99a3c'; g.lineWidth = 3; g.strokeRect(148, 78, 88, 152);
+  g.fillStyle = '#3ee07f';
+  g.fillRect(158, 88, 68, 24);
+  g.fillStyle = '#0b2a16';
+  g.font = 'bold 17px monospace';
+  g.fillText('----', 192, 101);
+  for (let r = 0; r < 4; r++) for (let col = 0; col < 3; col++) {
+    const kx = 158 + col * 23, ky = 120 + r * 26;
+    g.fillStyle = '#39464e';
+    g.fillRect(kx, ky, 20, 20);
+    g.fillStyle = 'rgba(255,255,255,0.14)';
+    g.fillRect(kx, ky, 20, 4);
+    g.fillStyle = '#fff5df';
+    g.font = 'bold 12px sans-serif';
+    g.fillText(String((r * 3 + col + 1) % 10), kx + 10, ky + 11);
+  }
+  // тень по краю
+  g.strokeStyle = 'rgba(0,0,0,0.5)';
+  g.lineWidth = 4;
+  g.strokeRect(2, 2, 252, 252);
   return tex(c, false);
 }
 

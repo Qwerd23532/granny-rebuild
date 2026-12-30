@@ -181,6 +181,23 @@ body {
   100% { transform: translate(-2px, 2px) rotate(-1deg); }
 }
 
+.safe-shake { animation: safe-shake 0.34s ease-in-out; }
+@keyframes safe-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-9px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(5px); }
+}
+
+.note-paper {
+  background-color: #fff8df;
+  background-image:
+    repeating-linear-gradient(0deg, transparent 0 31px, rgba(84, 146, 189, 0.32) 31px 32px),
+    radial-gradient(circle at 86% 18%, rgba(179, 18, 58, 0.09), transparent 34%),
+    radial-gradient(circle at 14% 85%, rgba(180, 128, 52, 0.14), transparent 42%);
+}
+
 .whiteout { animation: whiteout 2.2s ease-in forwards; }
 @keyframes whiteout { from { opacity: 0; } to { opacity: 1; } }
 

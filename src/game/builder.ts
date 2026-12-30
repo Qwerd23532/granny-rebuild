@@ -4,7 +4,7 @@ import { CS, WH, WT, FLOOR_Y, ITEM_INFO, ItemKind, RouteId } from './config';
 import { House, Edge, EdgeType, edgeFrame, Furn, Item, FURN, RoomType, ExitDef, Link, DRAWERS } from './generator';
 import { Physics, Collider } from './physics';
 import * as T from './textures';
-import { drawFurniture, drawBookshelf, buildMover, buildCar, buildWell, buildLoco, C } from './furniture';
+import { drawFurniture, drawBookshelf, buildMover, buildCar, buildWell, buildLoco, buildRaft, C } from './furniture';
 import { RNG } from './rng';
 
 export interface DoorObj {
@@ -69,12 +69,16 @@ export interface Built {
   roomObjs: THREE.Object3D[][];
   roomGroups: THREE.Group[];
   levelGroups: THREE.Group[];
-  exits: Record<RouteId, ExitObj>;
+  exits: Partial<Record<RouteId, ExitObj>>;
   fridges: FridgeObj[];
   gbeds: Map<number, { plants: THREE.Object3D; dug: THREE.Object3D; pick: THREE.Mesh }>;
   well: { bucket: THREE.Object3D; crank: THREE.Object3D; rope: THREE.Object3D; pick: THREE.Mesh } | null;
   loco: { group: THREE.Object3D; smoke: THREE.Object3D } | null;
+  raft: { group: THREE.Object3D; planks: THREE.Object3D; rope: THREE.Object3D; sail: THREE.Object3D } | null;
   railGate: { left: THREE.Object3D; right: THREE.Object3D; collider: Collider; x: number; z: number; nx: number; nz: number } | null;
+  riverGate: { collider: Collider; x: number; z: number; nx: number; nz: number } | null;
+  earthWalls: Map<string, { mesh: THREE.Object3D; pick: THREE.Mesh; collider: Collider }>;
+  secretTorch: { decorIdx: number; pivot: THREE.Object3D; edgeKey: string; lowered: boolean; t: number } | null;
   links: LinkObj[];
   torchLights: THREE.PointLight[];
   screenTex: THREE.Texture;
@@ -95,10 +99,14 @@ const OPENING: Partial<Record<EdgeType, { w: number; h: number; sill: number; tr
   garage: { w: 2.0, h: 2.25, sill: 0, trim: 0x8a8f96 },
   tunnel: { w: 1.2, h: 1.75, sill: 0, trim: 0x6b5a4a },
   railgate: { w: 2.4, h: 2.65, sill: 0, trim: 0x5a646e },
+  riverpass: { w: CS, h: 2.35, sill: 0, trim: null },
   grate: { w: 0.9, h: 0.82, sill: 0.06, trim: 0x7f8790 },
   boarded: { w: 1.0, h: 2.1, sill: 0, trim: 0x8f5d38 },
   clockpass: { w: 1.05, h: 2.15, sill: 0, trim: 0x5a3a22 },
   fridgepass: { w: 0.72, h: 1.78, sill: 0, trim: 0xb9c2c9 },
+  torchpass: { w: 1.05, h: 2.15, sill: 0, trim: null },
+  brickpass: { w: 1.05, h: 2.15, sill: 0, trim: null },
+  earth: { w: 1.2, h: 2.05, sill: 0, trim: 0x4a3220 },
 };
 
 const CURTAIN: Record<RoomType, number> = {
@@ -106,6 +114,7 @@ const CURTAIN: Record<RoomType, number> = {
   bath: 0x7fd0d8, storage: 0xd9c9a0, study: 0xa8794a, sewing: 0xb49be8, secret: 0xc2183f,
   garage: 0x9aa3ab, bhall: 0x9aa3ab, cellar: 0x9aa3ab, boiler: 0x9aa3ab, workshop: 0x9aa3ab,
   attic: 0xd9b077, dungeon: 0x6a6d72, vault: 0xc2183f, doll: 0xf2a7c8, station: 0x9aa3ab, shed: 0xc9a66b, yard: 0xffffff,
+  saferoom: 0xd9aa45, sewer: 0xa08a70, river: 0x8a8378,
 };
 
 function makeMaterials(house: House, easy: boolean) {
@@ -131,11 +140,13 @@ function makeMaterials(house: House, easy: boolean) {
     floor_concrete: L({ map: T.concreteFloor() }),
     floor_cobble: L({ map: T.cobbleFloor() }),
     floor_grass: L({ map: T.grassTile() }),
+    floor_dirt: L({ map: T.dirtFloor() }),
     clockface: L({ map: T.clockFaceTex() }),
     burlap: L({ map: T.burlapTex() }),
     sun: new THREE.MeshBasicMaterial({ map: T.sunPatchTex(), color: 0xfff0b0, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
     creak: new THREE.MeshBasicMaterial({ color: 0x5a3a1a, transparent: true, opacity: easy ? 0.22 : 0.1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     splat: new THREE.MeshBasicMaterial({ color: 0xa3123a, transparent: true, opacity: 0.85, depthWrite: false }),
+    water: new THREE.MeshBasicMaterial({ color: 0x24748f, transparent: true, opacity: 0.84, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
   for (let i = 0; i < 3; i++) mats['carpet' + i] = L({ map: T.carpetTex(i), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const types = new Set(house.rooms.map((r) => r.type));
@@ -168,7 +179,7 @@ export function makeItemMesh(kind: ItemKind, mats: Record<string, THREE.Material
   const metal = 0x9aa5ad, wood = 0x8a6a45;
   const bx = (c: THREE.ColorRepresentation, x: number, y: number, z: number, sx: number, sy: number, sz: number, ry = 0) => B.box('flat', c, x, y, z, sx, sy, sz, null, false, ry);
   let scale = 1.7;
-  if (kind.startsWith('key_') || kind === 'master' || kind === 'car_key' || kind === 'shed_key' || kind === 'loco_key' || kind === 'depot_key') {
+  if (kind.startsWith('key_') || kind === 'master' || kind === 'car_key' || kind === 'shed_key' || kind === 'loco_key' || kind === 'depot_key' || kind === 'sewer_key') {
     B.torus('flat', col, -0.06, 0.012, 0, 0.035, 0.012, null, Math.PI / 2);
     bx(col, 0.03, 0.012, 0, 0.13, 0.016, 0.018);
     bx(col, 0.08, 0.012, 0.02, 0.016, 0.016, 0.03);
@@ -176,8 +187,46 @@ export function makeItemMesh(kind: ItemKind, mats: Record<string, THREE.Material
     if (kind === 'master') { bx(0xc2183f, -0.12, 0.008, 0.045, 0.05, 0.006, 0.07); scale = 2.1; }
     if (kind === 'loco_key') { bx(0x2f5d50, -0.1, 0.014, 0, 0.05, 0.02, 0.07); scale = 2.2; }
     if (kind === 'depot_key') { bx(0xfff4e0, -0.11, 0.01, 0.04, 0.06, 0.006, 0.05); scale = 2.0; }
+    if (kind === 'sewer_key') { bx(0x2f6f5f, -0.12, 0.012, 0.045, 0.065, 0.008, 0.07); bx(0xd9aa45, -0.12, 0.017, 0.045, 0.03, 0.005, 0.03); scale = 2.2; }
     if (kind === 'shed_key') { scale = 1.85; }
     if (kind === 'car_key') { bx(0x23262b, -0.07, 0.014, 0, 0.09, 0.024, 0.07); scale = 2; }
+  } else if (kind === 'safe_note') {
+    // мятый листок в линейку с крупным паролем
+    bx(0xfff6d8, 0, 0.006, 0, 0.2, 0.007, 0.25, 0.08);
+    for (let i = -3; i <= 3; i++) bx(0x9fc2db, 0, 0.011, i * 0.028, 0.17, 0.002, 0.004, 0.08);
+    bx(0xb3123a, -0.03, 0.013, -0.02, 0.022, 0.003, 0.055, 0.1);
+    bx(0xb3123a, 0.025, 0.013, -0.015, 0.025, 0.003, 0.055, -0.08);
+    bx(0x3a1e24, 0, 0.013, 0.05, 0.11, 0.003, 0.01, 0.08);
+    scale = 1.65;
+  } else if (kind === 'raft_planks') {
+    // связка досок для настила плота: текстурное дерево, торцы, гвозди и перетяжка канатом
+    for (let i = 0; i < 4; i++) {
+      const z = -0.075 + i * 0.05;
+      B.box('wood', i % 2 ? 0xc4935f : 0xa87644, 0, 0.022 + (i % 2) * 0.004, z, 0.42, 0.016, 0.042, null, false, (i - 1.5) * 0.025);
+      B.box('flat', 0xd9b98c, 0.215, 0.022 + (i % 2) * 0.004, z, 0.006, 0.014, 0.038, null, false);
+      B.box('flat', 0x8a5f36, -0.215, 0.022 + (i % 2) * 0.004, z, 0.006, 0.014, 0.038, null, false);
+    }
+    for (const gx of [-0.16, 0.16]) for (const gz of [-0.08, 0.08]) B.sph('flat', 0x4a5560, gx, 0.036, gz, 0.008, null, 1, false);
+    B.torus('burlap', 0xc9a45a, -0.13, 0.04, 0, 0.055, 0.011, null, Math.PI / 2);
+    B.torus('burlap', 0xc9a45a, 0.13, 0.04, 0, 0.055, 0.011, null, Math.PI / 2);
+    scale = 1.5;
+  } else if (kind === 'raft_rope') {
+    // моток смолёного каната: витки мешковины, узел и свободный конец
+    for (let i = 0; i < 4; i++) B.torus('burlap', i % 2 ? 0xc9a45a : 0xb8934e, 0, 0.024 + i * 0.026, 0, 0.115 - i * 0.016, 0.017, null);
+    B.torus('burlap', 0x8a6a3d, 0, 0.045, 0, 0.075, 0.012, null, Math.PI / 2);
+    B.cyl('burlap', 0xc9a45a, 0.11, 0.035, 0.1, 0.013, 0.013, 0.18, null, 8, false, 0, Math.PI / 2.6);
+    B.sph('burlap', 0xb8934e, 0.17, 0.028, 0.16, 0.02, null, 0.8, false);
+    scale = 1.55;
+  } else if (kind === 'raft_sail') {
+    // свёрнутый парус: тканый холст, красная полоса, деревянные рейки и завязки
+    B.cyl('fabric', col, 0, 0.05, 0, 0.04, 0.045, 0.4, null, 12, false, 0, Math.PI / 2);
+    B.cyl('fabric', 0xe8dcc3, 0, 0.05, 0, 0.028, 0.03, 0.42, null, 10, false, 0, Math.PI / 2);
+    B.box('fabric', 0xb3123a, -0.13, 0.055, 0, 0.03, 0.06, 0.075, null, false);
+    B.box('wood', 0x8a5f36, 0.22, 0.05, 0, 0.03, 0.03, 0.055, null, false);
+    B.box('wood', 0x6e4525, -0.22, 0.05, 0, 0.03, 0.03, 0.055, null, false);
+    B.torus('burlap', 0xc9a45a, -0.08, 0.05, 0, 0.052, 0.008, null, Math.PI / 2);
+    B.torus('burlap', 0xc9a45a, 0.08, 0.05, 0, 0.052, 0.008, null, Math.PI / 2);
+    scale = 1.5;
   } else if (kind === 'crowbar') {
     B.cyl('flat', col, 0, 0.02, 0, 0.014, 0.014, 0.5, null, 8, false, 0, Math.PI / 2);
     bx(0xd6334c, 0.25, 0.04, 0, 0.03, 0.08, 0.03);
@@ -290,11 +339,31 @@ export function makeItemMesh(kind: ItemKind, mats: Record<string, THREE.Material
   return g;
 }
 
+/** Остатки разбитой банки варенья (осколки стекла, донышко и крышка) — к ним бежит пёс! */
+export function makeJamRemainsMesh(mats: Record<string, THREE.Material>): THREE.Group {
+  const B = new Batch();
+  // лужица малинового варенья
+  B.cyl('splat', 0xffffff, 0, 0.012, 0, 0.44, 0.46, 0.014, null, 14, false);
+  B.cyl('splat', 0xffffff, 0.24, 0.011, 0.16, 0.18, 0.2, 0.012, null, 10, false);
+  // разбитое донышко стеклянной банки с остатками малинового варенья
+  B.cyl('glass', 0xcfe8f0, -0.05, 0.055, -0.03, 0.075, 0.068, 0.08, null, 10, false, 0.18, 0.1);
+  B.cyl('flat', 0xa3123a, -0.05, 0.038, -0.03, 0.062, 0.058, 0.045, null, 10, false, 0.18, 0.1);
+  // откатившаяся крышка и осколки стекла
+  B.cyl('flat', 0xfff4e0, 0.16, 0.02, -0.11, 0.062, 0.062, 0.018, null, 12, false, 0.2, 0.25);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.4;
+    B.box('glass', 0xdaf0f8, Math.cos(a) * 0.22, 0.018, Math.sin(a) * 0.22, 0.06, 0.014, 0.04, null, false, a);
+  }
+  return B.build(mats);
+}
+
 export function buildHouse(house: House, easy: boolean): Built {
   const rng = new RNG(house.seed + '|build');
   const { mats, screenTex } = makeMaterials(house, easy);
   const signTex = T.signTexture('ст. БАБУШКИНО');
   mats.sign = new THREE.MeshLambertMaterial({ map: signTex });
+  mats.sewerSign = new THREE.MeshLambertMaterial({ map: T.signTexture('КАНАЛИЗАЦИЯ', '#245f57', '#eafff5') });
+  mats.safeFace = new THREE.MeshLambertMaterial({ map: T.safeFaceTex() });
   mats.roof = new THREE.MeshLambertMaterial({ vertexColors: true, map: (mats.wood as THREE.MeshLambertMaterial).map, side: THREE.DoubleSide });
   mats.decal = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   const LB = house.levels.map(() => new Batch());
@@ -318,7 +387,11 @@ export function buildHouse(house: House, easy: boolean): Built {
   const torchLights: THREE.PointLight[] = [];
   let wellBuilt: Built['well'] = null;
   let locoBuilt: Built['loco'] = null;
+  let raftBuilt: Built['raft'] = null;
   let railGateBuilt: Built['railGate'] = null;
+  let riverGateBuilt: Built['riverGate'] = null;
+  let secretTorchBuilt: Built['secretTorch'] = null;
+  const earthWalls = new Map<string, { mesh: THREE.Object3D; pick: THREE.Mesh; collider: Collider }>();
   const pickMat = new THREE.MeshBasicMaterial({ visible: false });
   const addPick = (parent: THREE.Object3D, geo: THREE.BufferGeometry, data: Record<string, unknown>) => {
     const m = new THREE.Mesh(geo, pickMat);
@@ -334,12 +407,14 @@ export function buildHouse(house: House, easy: boolean): Built {
     roomObjs[i].push(g);
     return g;
   });
-  const defOf = (r: RouteId) => house.exits.find((x) => x.route === r)!;
-  const exits: Record<RouteId, ExitObj> = {
-    door: { def: defOf('door'), parts: {}, gate: null, light: null },
-    car: { def: defOf('car'), parts: {}, gate: null, light: null },
-    tunnel: { def: defOf('tunnel'), parts: {}, gate: null, light: null },
+  const defOf = (r: RouteId) => house.exits.find((x) => x.route === r);
+  const exits: Partial<Record<RouteId, ExitObj>> = {
+    door: { def: defOf('door')!, parts: {}, gate: null, light: null },
+    car: { def: defOf('car')!, parts: {}, gate: null, light: null },
+    tunnel: { def: defOf('tunnel')!, parts: {}, gate: null, light: null },
   };
+  const raftDef = defOf('raft');
+  if (raftDef) exits.raft = { def: raftDef, parts: {}, gate: null, light: null };
   const links: LinkObj[] = house.links.map((link) => ({ link, lid: null, cover: null, deployed: null, hole: null, lock: null, collider: null, pickFolded: null, pickDeployed: null }));
   const group = (parent: THREE.Object3D, fn: (b: Batch) => void) => {
     const b = new Batch();
@@ -371,6 +446,11 @@ export function buildHouse(house: House, easy: boolean): Built {
     B = LB[rm.level];
     B.tag = 'r' + rm.id;
     const x0 = rm.x * CS, x1 = (rm.x + rm.w) * CS, z0 = rm.y * CS, z1 = (rm.y + rm.h) * CS;
+    if (rm.type === 'river') {
+      // русло реки НЕ рисуем земляным полом — иначе вода под плотом скрыта; воду рисуем ниже отдельным блоком
+      B.quad('flat', 0x3d2a1c, [x0, WH, z0, x1, WH, z0, x1, WH, z1, x0, WH, z1], [0, 0, 1, 0, 1, 1, 0, 1]);
+      continue;
+    }
     B.quad('floor_' + st.floor, 0xffffff, [x0, 0, z1, x1, 0, z1, x1, 0, z0, x0, 0, z0], [x0 / CS, z1 / CS, x1 / CS, z1 / CS, x1 / CS, z0 / CS, x0 / CS, z0 / CS]);
     if (rm.type === 'yard') continue; // во дворе открытое небо
     if (rm.type === 'attic' || rm.type === 'shed' || rm.type === 'dungeon') {
@@ -385,7 +465,16 @@ export function buildHouse(house: House, easy: boolean): Built {
         }
       }
     } else {
-      B.quad('flat', st.floor === 'concrete' ? 0xd9d4ca : 0xfffdf6, [x0, WH, z0, x1, WH, z0, x1, WH, z1, x0, WH, z1], [0, 0, 1, 0, 1, 1, 0, 1]);
+      const earthCeil = rm.type === 'sewer';
+      B.quad('flat', earthCeil ? 0x4b3727 : st.floor === 'concrete' ? 0xd9d4ca : 0xfffdf6, [x0, WH, z0, x1, WH, z0, x1, WH, z1, x0, WH, z1], [0, 0, 1, 0, 1, 1, 0, 1]);
+      if (earthCeil) {
+        // свисающие с земляного свода корни
+        for (let bx = x0 + rng.range(0.4, 1.4); bx < x1 - 0.3; bx += rng.range(1.1, 2.2)) {
+          const cz = z0 + rng.range(0.4, Math.max(0.5, z1 - z0 - 0.4));
+          const len = rng.range(0.25, 0.6);
+          B.cyl('flat', 0x3a2a1c, bx, WH - len / 2, cz, 0.02, 0.035, len, null, 6, false);
+        }
+      }
     }
     if (rm.type === 'station' && rm.h >= 2) B.cyl('flat', 0x7b868c, (x0 + x1) / 2, WH - 0.2, z0 + 0.42, 0.045, 0.045, x1 - x0 - 0.3, null, 8, false, 0, Math.PI / 2);
   }
@@ -475,10 +564,12 @@ export function buildHouse(house: House, easy: boolean): Built {
     const yc = op.sill + op.h / 2;
     if (op.trim !== null) {
       const d = WT + 0.06;
-      B.box('flat', op.trim, -op.w / 2 - 0.035, yc, 0, 0.07, op.h, d, M, false);
-      B.box('flat', op.trim, op.w / 2 + 0.035, yc, 0, 0.07, op.h, d, M, false);
-      B.box('flat', op.trim, 0, op.sill + op.h + 0.035, 0, op.w + 0.14, 0.07, d, M, false);
-      if (op.sill > 0) B.box('flat', op.trim, 0, op.sill - 0.025, 0, op.w + 0.14, 0.05, d, M, false);
+      const inSewerArch = e.type === 'arch' && ((e.a >= 0 && house.rooms[e.a].type === 'sewer') || (e.b >= 0 && house.rooms[e.b].type === 'sewer'));
+      const trimCol = inSewerArch ? 0x5c3c22 : op.trim;
+      B.box(inSewerArch ? 'wood' : 'flat', trimCol, -op.w / 2 - 0.035, yc, 0, inSewerArch ? 0.11 : 0.07, op.h, d, M, false);
+      B.box(inSewerArch ? 'wood' : 'flat', trimCol, op.w / 2 + 0.035, yc, 0, inSewerArch ? 0.11 : 0.07, op.h, d, M, false);
+      B.box(inSewerArch ? 'wood' : 'flat', trimCol, 0, op.sill + op.h + 0.035, 0, op.w + (inSewerArch ? 0.22 : 0.14), inSewerArch ? 0.11 : 0.07, d, M, false);
+      if (op.sill > 0) B.box('flat', trimCol, 0, op.sill - 0.025, 0, op.w + 0.14, 0.05, d, M, false);
       if (e.type === 'vent') B.box('flat', 0x4a4348, 0, 0.005, 0, op.w, 0.01, WT, M, false);
     } else {
       const d = WT - 0.004;
@@ -632,7 +723,7 @@ export function buildHouse(house: House, easy: boolean): Built {
         ], [0, 0, 1, 0, 1, 1, 0, 1], M);
       }
     } else if (e.type === 'exit') {
-      const ex = exits.door;
+      const ex = exits.door!;
       const { pivot, inner, pw, ph } = framedDoor(holder, op, 0x7a5232);
       group(inner, (DB) => DB.box('leather', 0xffffff, pw / 2, ph / 2, 0, pw, ph, 0.07, null, false));
       const zf = ins * (WT / 2 + 0.05);
@@ -682,10 +773,10 @@ export function buildHouse(house: House, easy: boolean): Built {
       });
       holder.add(gate);
       box(-op.w / 2, op.w / 2, WT / 2, { wall: true, ref: e });
-      exits.car.gate = gate;
+      exits.car!.gate = gate;
       LG.add(holder);
     } else if (e.type === 'tunnel') {
-      const ex = exits.tunnel;
+      const ex = exits.tunnel!;
       group(holder, (b) => b.quad('hole', 0xffffff, [-0.6, 0, -ins * 0.07, 0.6, 0, -ins * 0.07, 0.6, op.h, -ins * 0.07, -0.6, op.h, -ins * 0.07], [0, 0, 1, 0, 1, 1, 0, 1]));
       const bricks = group(holder, (b) => {
         let row = 0;
@@ -744,43 +835,103 @@ export function buildHouse(house: House, easy: boolean): Built {
       LG.add(holder);
       railGateBuilt = { left: gateL, right: gateR, collider: col2, x: fr.x, z: fr.z, nx: nxW, nz: nzW };
     } else if (e.type === 'clockpass') {
-      // старинные напольные часы с новым циферблатом и качающимся маятником — отъезжают как книжный шкаф
+      // старинные напольные часы — отъезжают как тайная дверь
       const sub = new THREE.Group();
       sub.rotation.y = e.side > 0 ? 0 : Math.PI;
       holder.add(sub);
       const pivot = new THREE.Group();
       pivot.position.set(-0.56, 0, WT / 2 + 0.008);
       sub.add(pivot);
-      group(pivot, (CB) => {
-        const zx = 0.56, zw = 0.17;
-        CB.box('wood', 0x4c2d18, zx, 0.14, zw + 0.02, 1.18, 0.28, 0.38, null, false);
-        CB.box('wood', 0x623b20, zx, 0.88, zw, 1.04, 1.2, 0.32, null, false);
-        CB.box('flat', 0x1a110b, zx, 0.88, zw + 0.13, 0.56, 0.96, 0.02, null, false);
-        for (const s of [-0.31, 0.31]) CB.box('wood', 0x4c2d18, zx + s, 0.88, zw + 0.155, 0.06, 1.04, 0.03, null, false);
-        for (const y of [0.38, 1.38]) CB.box('wood', 0x4c2d18, zx, y, zw + 0.155, 0.68, 0.05, 0.03, null, false);
-        for (const s of [-0.14, 0.14]) {
-          CB.cyl('flat', C.BRASS, zx + s, 0.68, zw + 0.155, 0.036, 0.036, 0.22, null, 10, false);
-          CB.cyl('flat', 0x9e7d34, zx + s, 1.06, zw + 0.155, 0.006, 0.006, 0.55, null, 6, false);
+      if (e.type === 'clockpass') {
+        group(pivot, (CB) => {
+          const zx = 0.56, zw = 0.17;
+          CB.box('wood', 0x4c2d18, zx, 0.14, zw + 0.02, 1.18, 0.28, 0.38, null, false);
+          CB.box('wood', 0x623b20, zx, 0.88, zw, 1.04, 1.2, 0.32, null, false);
+          CB.box('flat', 0x1a110b, zx, 0.88, zw + 0.13, 0.56, 0.96, 0.02, null, false);
+          for (const s of [-0.31, 0.31]) CB.box('wood', 0x4c2d18, zx + s, 0.88, zw + 0.155, 0.06, 1.04, 0.03, null, false);
+          for (const y of [0.38, 1.38]) CB.box('wood', 0x4c2d18, zx, y, zw + 0.155, 0.68, 0.05, 0.03, null, false);
+          for (const s of [-0.14, 0.14]) {
+            CB.cyl('flat', C.BRASS, zx + s, 0.68, zw + 0.155, 0.036, 0.036, 0.22, null, 10, false);
+            CB.cyl('flat', 0x9e7d34, zx + s, 1.06, zw + 0.155, 0.006, 0.006, 0.55, null, 6, false);
+          }
+          CB.box('wood', 0x623b20, zx, 1.84, zw + 0.01, 1.12, 0.72, 0.34, null, false);
+          CB.box('wood', 0x4c2d18, zx, 2.22, zw + 0.03, 1.26, 0.08, 0.4, null, false);
+          CB.box('wood', 0x4c2d18, zx, 2.31, zw + 0.02, 0.86, 0.12, 0.34, null, false);
+          for (const s of [-0.54, 0, 0.54]) CB.sph('flat', C.BRASS, zx + s, s === 0 ? 2.41 : 2.3, zw + 0.06, s === 0 ? 0.055 : 0.04, null, 1.3, false);
+          const dfz = zw + 0.188;
+          CB.quad('clockface', 0xffffff, [zx - 0.32, 1.52, dfz, zx + 0.32, 1.52, dfz, zx + 0.32, 2.16, dfz, zx - 0.32, 2.16, dfz], [0, 0, 1, 0, 1, 1, 0, 1]);
+        });
+        const pend = new THREE.Group();
+        pend.position.set(0.56, 1.34, 0.33);
+        group(pend, (b) => {
+          b.box('flat', C.BRASS, 0, -0.32, 0, 0.016, 0.64, 0.008, null, false);
+          b.cyl('flat', C.BRASS, 0, -0.66, 0, 0.095, 0.095, 0.018, null, 16, false, Math.PI / 2);
+        });
+        pend.userData.pend = 1;
+        pivot.add(pend);
+        sway.push(pend);
+        addPick(pivot, new THREE.BoxGeometry(1.2, 2.3, 0.44).translate(0.56, 1.15, 0.18), { kind: 'door', ref: e });
+        const col2 = box(-op.w / 2, op.w / 2, WT / 2 - 0.03, { wall: true, ref: e });
+        doors.set(e.key, { edge: e, pivot, angle: 0, target: 0, collider: col2, openAngle: -1.55, fixed: true });
+      }
+      LG.add(holder);
+    } else if (e.type === 'torchpass' || e.type === 'brickpass') {
+      // v1.2: потайные каменные стены в темнице (факел и кирпич) — выглядят как обычная кладка
+      const pivot = new THREE.Group();
+      pivot.position.set(-0.52, 0, 0);
+      holder.add(pivot);
+      group(pivot, (SB) => {
+        SB.box('flat', 0x45484e, 0.52, 1.08, 0, 1.04, 2.15, WT - 0.01, null, false);
+        for (let row = 0; row < 7; row++) {
+          const y = 0.16 + row * 0.3;
+          SB.box('flat', row % 2 ? 0x585c63 : 0x4f535a, 0.52, y, WT / 2 - 0.002, 0.96, 0.26, 0.018, null, false);
+          SB.box('flat', row % 2 ? 0x4f535a : 0x585c63, 0.52, y, -(WT / 2 - 0.002), 0.96, 0.26, 0.018, null, false);
         }
-        CB.box('wood', 0x623b20, zx, 1.84, zw + 0.01, 1.12, 0.72, 0.34, null, false);
-        CB.box('wood', 0x4c2d18, zx, 2.22, zw + 0.03, 1.26, 0.08, 0.4, null, false);
-        CB.box('wood', 0x4c2d18, zx, 2.31, zw + 0.02, 0.86, 0.12, 0.34, null, false);
-        for (const s of [-0.54, 0, 0.54]) CB.sph('flat', C.BRASS, zx + s, s === 0 ? 2.41 : 2.3, zw + 0.06, s === 0 ? 0.055 : 0.04, null, 1.3, false);
-        const dfz = zw + 0.188;
-        CB.quad('clockface', 0xffffff, [zx - 0.32, 1.52, dfz, zx + 0.32, 1.52, dfz, zx + 0.32, 2.16, dfz, zx - 0.32, 2.16, dfz], [0, 0, 1, 0, 1, 1, 0, 1]);
       });
-      const pend = new THREE.Group();
-      pend.position.set(0.56, 1.34, 0.33);
-      group(pend, (b) => {
-        b.box('flat', C.BRASS, 0, -0.32, 0, 0.016, 0.64, 0.008, null, false);
-        b.cyl('flat', C.BRASS, 0, -0.66, 0, 0.095, 0.095, 0.018, null, 16, false, Math.PI / 2);
-      });
-      pend.userData.pend = 1;
-      pivot.add(pend);
-      sway.push(pend);
-      addPick(pivot, new THREE.BoxGeometry(1.2, 2.3, 0.44).translate(0.56, 1.15, 0.18), { kind: 'door', ref: e });
-      const col2 = box(-op.w / 2, op.w / 2, WT / 2 - 0.03, { wall: true, ref: e });
+      const col2 = box(-op.w / 2, op.w / 2, WT / 2 - 0.02, { wall: true, ref: e });
       doors.set(e.key, { edge: e, pivot, angle: 0, target: 0, collider: col2, openAngle: -1.55, fixed: true });
+      LG.add(holder);
+    } else if (e.type === 'riverpass') {
+      // v1.2: бесшовный двухклеточный выход подземной реки на восток (без столба посередине)
+      const col2 = box(-op.w / 2, op.w / 2, WT / 2, { wall: true, ref: e });
+      const insDir = e.a < 0 ? -1 : 1;
+      const nxW = fr.nx * insDir, nzW = fr.nz * insDir;
+      addPick(holder, new THREE.BoxGeometry(op.w, op.h, 0.3).translate(0, op.h / 2, 0), { kind: 'riverpass', ref: e });
+      B.tag = 'out';
+      const exx = fr.x + nxW * 14.6, exz = fr.z + nzW * 14.6;
+      // вода продолжается из русла в тёмный тоннель
+      B.quad('water', 0xffffff, [fr.x, -0.18, fr.z + half, exx, -0.18, exz + half, exx, -0.18, exz - half, fr.x, -0.18, fr.z - half], [0, 0, 1, 0, 1, 1, 0, 1]);
+      // боковые земляные стены туннеля только по внешним краям (север cz=4, юг cz=5)
+      const sideSd = e.cz === 4 ? -1 : 1;
+      for (let d = 0.6; d < 14.5; d += 1.0) {
+        const px = fr.x + nxW * d, pz = fr.z + nzW * d;
+        B.box('flat', 0x4a3524, px, 1.25, pz + sideSd * half, 1.05, 2.5, 0.22, null, false);
+        B.box('flat', 0x3b291b, px, 2.55, pz, 1.05, 0.42, CS + 0.2, null, false);
+      }
+      if (e.cz === 4) {
+        B.quad('glow', 0x0c242b, [exx, -0.25, exz + CS + 0.1, exx, -0.25, exz - half - 0.1, exx, 3.0, exz - half - 0.1, exx, 3.0, exz + CS + 0.1], [0, 0, 1, 0, 1, 1, 0, 1]);
+        riverGateBuilt = { collider: col2, x: fr.x, z: fr.z, nx: nxW, nz: nzW };
+      }
+      LG.add(holder);
+    } else if (e.type === 'earth') {
+      // земляная стена в тоннеле: плотный грунт с обеих сторон, прокапывается лопатой
+      const fill = group(holder, (b) => {
+        b.box('flat', 0x5a3f2a, 0, 1.02, 0, op.w, op.h, WT - 0.02, null, false);
+        for (const side of [-1, 1]) {
+          const fz = side * (WT / 2 - 0.015);
+          for (let row = 0; row < 6; row++) {
+            const y = 0.18 + row * 0.33;
+            for (let k = 0; k < 3; k++) {
+              const bx = -op.w / 2 + 0.2 + k * (op.w / 3.2) + rng.range(-0.06, 0.06);
+              b.box('flat', rng.chance(0.5) ? 0x6d4c33 : 0x4a3220, bx, y + rng.range(-0.04, 0.04), fz, 0.24, 0.26, 0.032, null, false, rng.range(-0.2, 0.2));
+            }
+          }
+          for (let i = 0; i < 9; i++) b.box('flat', rng.chance(0.5) ? 0x8a6a4c : 0x3d2a1c, rng.range(-0.5, 0.5), rng.range(0.2, 1.9), side * (WT / 2 - 0.002), rng.range(0.04, 0.09), rng.range(0.04, 0.08), 0.014, null, false, rng.range(0, 3));
+        }
+      });
+      const ep = addPick(holder, new THREE.BoxGeometry(op.w, op.h, 0.3).translate(0, op.h / 2, 0), { kind: 'earth', ref: e });
+      const col2 = box(-op.w / 2, op.w / 2, WT / 2, { wall: true, ref: e });
+      earthWalls.set(e.key, { mesh: fill, pick: ep, collider: col2 });
       LG.add(holder);
     } else if (e.type === 'fridgepass') {
       // Скрытый проём без контрастной рамки: пока холодильник на месте, он полностью закрыт.
@@ -857,7 +1008,7 @@ export function buildHouse(house: House, easy: boolean): Built {
       return g;
     };
     if (f.type === 'car') {
-      const ex = exits.car;
+      const ex = exits.car!;
       const car = buildCar(mats, [0x6fb7c9, 0xe9a23b, 0xd96a5a, 0x8fbf7a][f.variant % 4]);
       car.group.position.set(f.x, 0, f.z);
       car.group.rotation.y = rotY;
@@ -891,6 +1042,26 @@ export function buildHouse(house: House, easy: boolean): Built {
       const lp = addPick(roomDyn[f.room], new THREE.BoxGeometry(hw * 2 + 0.1, 2.6, hd * 2 + 0.1), { kind: 'loco', ref: f });
       lp.position.set(f.x, 1.3, f.z);
       locoBuilt = { group: lb.group, smoke: lb.smoke };
+      continue;
+    }
+    if (f.type === 'raft' && exits.raft) {
+      const ex = exits.raft;
+      const rb = buildRaft(mats);
+      rb.group.position.set(f.x, -0.22, f.z);
+      rb.group.rotation.y = rotY;
+      roomDyn[f.room].add(rb.group);
+      rb.planksGroup.visible = false;
+      rb.ropeGroup.visible = false;
+      rb.sailGroup.visible = false;
+      ex.parts = {
+        raft_planks: { show: rb.planksGroup },
+        raft_rope: { show: rb.ropeGroup },
+        raft_sail: { show: rb.sailGroup },
+      };
+      phys.add(f.x - hw, f.x + hw, f.z - hd, f.z + hd, 1.2, { ref: f });
+      const rp = addPick(roomDyn[f.room], new THREE.BoxGeometry(hw * 2 + 0.5, 2.3, hd * 2 + 1.0), { kind: 'exit', ref: ex.def });
+      rp.position.set(f.x, 1.1, f.z + 0.25);
+      raftBuilt = { group: rb.group, planks: rb.planksGroup, rope: rb.ropeGroup, sail: rb.sailGroup };
       continue;
     }
     const linkObj = f.link >= 0 ? links[f.link] : null;
@@ -938,10 +1109,16 @@ export function buildHouse(house: House, easy: boolean): Built {
       hold.add(lid);
       linkObj!.lid = lid;
       if (linkObj!.link.lockedBy) {
-        const lock = group(hold, (b) => {
-          b.box('flat', 0x5b8fb5, 0, 0.045, 0.34, 0.16, 0.06, 0.19, null, false);
-          b.torus('flat', 0x4a5560, 0, 0.045, 0.21, 0.055, 0.014, null, Math.PI / 2);
+        // замок лежит плашмя прямо НА крышке люка (а не в земле!) и поднимается вместе с крышкой
+        // замок лежит ровно на крышке люка: локальные координаты + вертикальная дужка (без поворота набок)
+        const lock = group(lid, (b) => {
+          b.box('flat', 0x3e4650, 0, 0.012, 0.08, 0.14, 0.012, 0.14, null, false); // проушина на крышке
+          b.box('flat', 0x353e47, 0, 0.048, 0, 0.16, 0.05, 0.18, null, false); // корпус замка
+          b.box('flat', C.BRASS, 0, 0.078, 0, 0.115, 0.008, 0.13, null, false); // латунная крышка
+          b.box('flat', 0x221d20, 0, 0.084, 0.095, 0.026, 0.005, 0.05, null, false); // скважина спереди
+          b.torus('flat', 0x8a949c, 0, 0.075, 0.08, 0.055, 0.015, null); // дужка стоит вертикально
         });
+        lock.position.set(0.14, 0.02, 0.58);
         lock.visible = false;
         linkObj!.lock = lock;
       }
@@ -998,6 +1175,33 @@ export function buildHouse(house: House, easy: boolean): Built {
       phys.add(f.x - hw, f.x + hw, f.z - hd, f.z + hd, f.h, { ref: f });
       continue;
     }
+    if (f.type === 'mound') {
+      // куча земли в канализации: снаружи холмик с камнями, после лопаты — выкопанная яма
+      const heap = group(roomDyn[f.room], (b) => {
+        b.sph('flat', 0x6b4a30, 0, 0.16, 0, 0.62, null, 0.55, false, 1.25, 1);
+        b.sph('flat', 0x7d5a3c, -0.28, 0.24, 0.12, 0.34, null, 0.55, false);
+        b.sph('flat', 0x5a3d25, 0.3, 0.2, -0.14, 0.3, null, 0.5, false);
+        b.sph('flat', 0x8a8378, 0.42, 0.3, 0.24, 0.09, null, 0.7, false);
+        b.sph('flat', 0x9aa39d, -0.44, 0.26, -0.2, 0.07, null, 0.7, false);
+        for (let i = 0; i < 6; i++) b.box('flat', 0x4f3520, -0.45 + (i % 3) * 0.4, 0.3, -0.22 + Math.floor(i / 3) * 0.4, 0.12, 0.03, 0.05, null, false, i * 0.7);
+      });
+      heap.position.set(f.x, 0, f.z); heap.rotation.y = rotY;
+      const dug = group(roomDyn[f.room], (b) => {
+        // углубление раскопанной кучи: тёмное дно на y=0.015 + валик выкопанной земли вокруг, предмет лежит ВНУТРИ ямы
+        b.cyl('flat', 0x241609, 0, 0.012, 0, 0.54, 0.46, 0.024, null, 16, false);
+        b.cyl('flat', 0x332010, 0, 0.018, 0, 0.42, 0.36, 0.014, null, 14, false);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          b.sph('flat', i % 2 ? 0x4f351f : 0x624228, Math.cos(a) * 0.52, 0.065, Math.sin(a) * 0.45, 0.19, null, 0.48, false, 1.15, 0.9);
+        }
+        for (let i = 0; i < 6; i++) b.box('flat', 0x5a3d25, -0.46 + i * 0.18, 0.032, (i % 2 ? 0.28 : -0.28), 0.11, 0.03, 0.07, null, false, i * 0.6);
+      });
+      dug.position.set(f.x, 0, f.z); dug.rotation.y = rotY; dug.visible = false;
+      const mp = pickBox('gbed', f, {}, 0.6);
+      gbeds.set(f.id, { plants: heap, dug, pick: mp });
+      phys.add(f.x - hw, f.x + hw, f.z - hd, f.z + hd, f.h, { ref: f });
+      continue;
+    }
     if (f.type !== 'hatch') phys.add(f.x - hw, f.x + hw, f.z - hd, f.z + hd, f.h, { ref: f });
     if (f.type === 'doghouse') continue;
     if (linkObj) {
@@ -1014,6 +1218,19 @@ export function buildHouse(house: House, easy: boolean): Built {
         const hold = holdAt();
         hold.add(lid);
         linkObj.lid = lid;
+        if (linkObj.link.lockedBy && !linkObj.link.unlocked) {
+          // замок лежит плашмя прямо НА деревянной крышке люка (y=0.02 — верхняя грань доски крышки)
+          // замок лежит ровно на крышке люка: локальные координаты + вертикальная дужка
+          const lock = group(lid, (b) => {
+            b.box('flat', 0x3e4650, 0, 0.012, 0.08, 0.16, 0.012, 0.16, null, false); // проушина
+            b.box('flat', 0x353e47, 0, 0.052, 0, 0.18, 0.056, 0.19, null, false); // корпус
+            b.box('flat', C.BRASS, 0, 0.084, 0, 0.13, 0.009, 0.14, null, false); // латунная крышка
+            b.box('flat', 0x221d20, 0, 0.09, 0.1, 0.028, 0.006, 0.055, null, false); // скважина
+            b.torus('flat', 0x8a949c, 0, 0.082, 0.08, 0.06, 0.016, null); // дужка вертикально
+          });
+          lock.position.set(0.14, 0.02, 0.58);
+          linkObj.lock = lock;
+        }
       }
       continue;
     }
@@ -1069,28 +1286,54 @@ export function buildHouse(house: House, easy: boolean): Built {
       B.box('wood', C.BRASS, 0, 1.55, 0.01, 0.56, 0.9, 0.03, M, false);
       B.box('flat', 0xd9f0fa, 0, 1.55, 0.024, 0.46, 0.8, 0.008, M, false);
       B.quad('glow', 0xffffff, [-0.2, 1.3, 0.036, -0.12, 1.3, 0.036, 0.02, 1.85, 0.036, -0.06, 1.85, 0.036], [0, 0, 1, 0, 1, 1, 0, 1], M);
-    } else if (d.kind === 'torch') {
+    } else if (d.kind === 'brick') {
+      // v1.2: потайной кирпич чуть-чуть отличается: чуть темнее, слегка выступает и с тонкой трещиной
+      const decorIdx = house.decor.indexOf(d);
       const hold = new THREE.Group();
       hold.position.set(d.x, 0, d.z);
       hold.rotation.y = (d.rot * Math.PI) / 2;
       group(hold, (b) => {
-        // Кованый настенный кронштейн и обмотанная смолёная рукоять.
-        b.box('flat', 0x34383d, 0, 1.63, -0.12, 0.17, 0.24, 0.045, null, false);
-        b.cyl('wood', 0x4b2b18, 0, 1.78, -0.015, 0.035, 0.052, 0.42, null, 9, false, 0.22, 0);
-        b.cyl('flat', 0x555b60, 0, 1.96, -0.015, 0.064, 0.064, 0.07, null, 10, false);
-        b.cyl('flat', 0x24282d, 0, 2.01, -0.015, 0.055, 0.055, 0.035, null, 10, false);
-        for (let j = 0; j < 3; j++) b.box('flat', 0x6a4b31, 0, 1.91 + j * 0.045, 0.015, 0.105, 0.018, 0.09, null, false);
+        b.box('flat', 0x8f4a3a, 0, 1.32, 0.012, 0.56, 0.34, 0.035, null, false);
+        b.box('flat', 0x6e3529, 0, 1.32, 0.032, 0.5, 0.28, 0.008, null, false);
+        b.box('flat', 0x2f1d18, 0.03, 1.32, 0.04, 0.012, 0.24, 0.004, null, false, 0.08);
+        b.box('flat', 0x2f1d18, -0.08, 1.2, 0.04, 0.16, 0.01, 0.004, null, false, -0.12);
       });
+      addPick(hold, new THREE.BoxGeometry(0.55, 0.7, 0.24).translate(0, 1.32, 0.02), { kind: 'brick', ref: decorIdx, secret: true });
+      roomDyn[d.room].add(hold);
+    } else if (d.kind === 'torch') {
+      const decorIdx = house.decor.indexOf(d);
+      const hold = new THREE.Group();
+      hold.position.set(d.x, 0, d.z);
+      hold.rotation.y = (d.rot * Math.PI) / 2;
+      // Все факелы выглядят одинаково — потайной ничем не отличается (шарнир нужен только для анимации опускания)
+      const pivot = new THREE.Group();
+      pivot.position.set(0, 1.65, -0.06);
+      hold.add(pivot);
       group(hold, (b) => {
-        b.sph('glow', 0xff6a1a, 0, 2.11, -0.015, 0.075, null, 1.85, false, 0.82, 0.8);
-        b.sph('glow', 0xffb52e, 0, 2.12, -0.012, 0.052, null, 1.65, false, 0.8, 0.75);
-        b.sph('glow', 0xfff0a0, 0, 2.10, -0.01, 0.027, null, 1.35, false, 0.8, 0.75);
+        // Кованый настенный кронштейн.
+        b.box('flat', 0x34383d, 0, 1.63, -0.12, 0.18, 0.24, 0.045, null, false);
+      });
+      group(pivot, (b) => {
+        // Смолёная рукоять и чаша факела (в локальных координатах относительно шарнира y=1.65, z=-0.06)
+        b.cyl('wood', 0x4b2b18, 0, 0.13, 0.045, 0.035, 0.052, 0.42, null, 9, false, 0.22, 0);
+        b.cyl('flat', 0x555b60, 0, 0.31, 0.045, 0.064, 0.064, 0.07, null, 10, false);
+        b.cyl('flat', 0x24282d, 0, 0.36, 0.045, 0.055, 0.055, 0.035, null, 10, false);
+        for (let j = 0; j < 3; j++) b.box('flat', 0x6a4b31, 0, 0.26 + j * 0.045, 0.075, 0.105, 0.018, 0.09, null, false);
+      });
+      group(pivot, (b) => {
+        b.sph('glow', 0xff6a1a, 0, 0.46, 0.045, 0.075, null, 1.85, false, 0.82, 0.8);
+        b.sph('glow', 0xffb52e, 0, 0.47, 0.048, 0.052, null, 1.65, false, 0.8, 0.75);
+        b.sph('glow', 0xfff0a0, 0, 0.45, 0.05, 0.027, null, 1.35, false, 0.8, 0.75);
       });
       if (torchLights.length < 5) {
         const pl = new THREE.PointLight(0xff9c42, 3.2, 8.5, 1.5);
-        pl.position.set(0, 2.08, 0.06);
-        hold.add(pl);
+        pl.position.set(0, 0.43, 0.12);
+        pivot.add(pl);
         torchLights.push(pl);
+      }
+      addPick(pivot, new THREE.BoxGeometry(0.42, 0.72, 0.38).translate(0, 0.18, 0.08), { kind: 'torch', ref: decorIdx, secret: !!d.secretTorch });
+      if (d.secretTorch && d.edgeKey) {
+        secretTorchBuilt = { decorIdx, pivot, edgeKey: d.edgeKey, lowered: false, t: 0 };
       }
       roomDyn[d.room].add(hold);
     } else if (d.kind === 'lamp' && d.variant === 3) {
@@ -1118,7 +1361,54 @@ export function buildHouse(house: House, easy: boolean): Built {
     for (const gx of [3.2, 9.6, 13.2]) {
       const x = plat.x * CS + gx;
       B.box('flat', 0x3d3338, x, 2.15, zw - 0.005, 1.72, 0.48, 0.02, null, false);
-      B.quad('sign', 0xffffff, [x - 0.8, 1.95, zw + 0.012, x + 0.8, 1.95, zw + 0.012, x + 0.8, 2.35, zw + 0.012, x - 0.8, 2.35, zw + 0.012], [0, 0, 1, 0, 1, 1, 0, 1]);
+      B.quad('sign', 0xffffff, [x - 0.85, 1.95, zw + 0.012, x + 0.85, 1.95, zw + 0.012, x + 0.85, 2.35, zw + 0.012, x - 0.85, 2.35, zw + 0.012], [0, 0, 1, 0, 1, 1, 0, 1]);
+    }
+  }
+
+  // ---------- v1.2: земляные тоннели — подземная река, открытый обзор с обоих берегов, причал у плота ----------
+  if (house.raft) {
+    const rf = house.raft, river = house.rooms[rf.room];
+    const x0 = river.x * CS, x1 = (river.x + river.w) * CS;
+    const z0 = river.y * CS, z1 = (river.y + river.h) * CS;
+    // по реке нельзя ходить: русло перекрыто коллайдером (но видно отовсюду!)
+    phys.add(x0, x1, z0 - 0.12, z1 + 0.12, 1.0, { wall: false, sight: false, ref: 'river' });
+    B = LB[river.level];
+    B.tag = 'r' + river.id;
+    // вода чуть ниже уровня берегов (y = -0.18), с пеной и течением
+    B.quad('water', 0xffffff, [x0, -0.18, z1, x1 + 0.1, -0.18, z1, x1 + 0.1, -0.18, z0, x0, -0.18, z0], [0, 0, 18, 0, 18, 3, 0, 3]);
+    for (let x = x0 + 0.7; x < x1 - 0.5; x += 1.25) {
+      const zz = z0 + 0.55 + ((x * 7) % 2.8);
+      B.box('glow', 0xcfeaf2, x, -0.165, zz, 0.52, 0.012, 0.06, null, false, ((x * 13) % 1.2) - 0.6);
+      B.sph('flat', 0xbfe0ea, x + 0.35, -0.165, zz + 0.55, 0.065, null, 0.3, false);
+    }
+    // низкие земляные берега по краям русла — не загораживают вид на реку и плот
+    for (const sd of [-1, 1]) {
+      const ez = sd < 0 ? z0 : z1;
+      B.box('flat', 0x4f3622, (x0 + x1) / 2, 0.04, ez + sd * 0.1, x1 - x0, 0.16, 0.22, null, false);
+      B.box('flat', 0x6b492e, (x0 + x1) / 2, 0.11, ez + sd * 0.18, x1 - x0, 0.07, 0.14, null, false);
+    }
+    // деревянные столбики-кнехты вдоль берегов (с проёмом на причал у плота)
+    for (const gx of [2, 4.5, 9, 11.5]) {
+      const px = x0 + gx;
+      if (Math.abs(px - rf.x) < 1.45) continue;
+      B.cyl('wood', 0x5c3c22, px, 0.34, z1 - 0.06, 0.07, 0.085, 0.72, null, 8, false);
+      B.cyl('wood', 0x5c3c22, px, 0.34, z0 + 0.06, 0.07, 0.085, 0.72, null, 8, false);
+    }
+    // деревянный причал у южного берега прямо напротив недостроенного плота + фонари, чтобы сразу бросался в глаза
+    for (let i = 0; i < 5; i++) {
+      B.box('wood', i % 2 ? 0xb07a45 : 0xc4935f, rf.x, 0.14, z1 + 0.22 - i * 0.24, 2.05, 0.08, 0.2, null, false);
+    }
+    for (const px of [rf.x - 0.94, rf.x + 0.94]) {
+      B.cyl('wood', 0x5c3c22, px, 0.26, z1 - 0.65, 0.085, 0.1, 0.95, null, 8, false);
+      B.box('flat', 0x2f353b, px, 0.78, z1 - 0.65, 0.16, 0.05, 0.16, null, false);
+      B.sph('glow', 0xffd98a, px, 0.7, z1 - 0.65, 0.065, null, 1.25, false);
+    }
+    // валуны у воды
+    for (let i = 0; i < 12; i++) {
+      const bx = rng.range(x0 + 0.6, x1 - 0.6);
+      if (Math.abs(bx - rf.x) < 1.3) continue;
+      const bz = rng.chance(0.5) ? z0 + rng.range(0.06, 0.38) : z1 - rng.range(0.06, 0.38);
+      B.sph('flat', rng.chance(0.5) ? 0x6b6357 : 0x7a7264, bx, -0.02, bz, rng.range(0.14, 0.28), null, 0.6, false, 1.2, 0.9);
     }
   }
 
@@ -1130,9 +1420,9 @@ export function buildHouse(house: House, easy: boolean): Built {
     const mesh = makeItemMesh(it.kind, mats);
     mesh.rotation.y = rng.next() * 6.28;
     g.add(mesh);
-    const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, transparent: true, depthWrite: false, opacity: 0.8 }));
-    spark.scale.setScalar(easy ? 0.3 : 0.2);
-    spark.position.y = 0.16;
+    const spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, transparent: true, depthWrite: false, opacity: it.dug ? 0.55 : 0.8 }));
+    spark.scale.setScalar(it.dug ? (easy ? 0.18 : 0.12) : (easy ? 0.3 : 0.2));
+    spark.position.y = it.dug ? 0.055 : 0.16;
     g.add(spark);
     const pick = addPick(g, new THREE.SphereGeometry(0.24, 8, 6).translate(0, 0.08, 0), { kind: 'item', ref: it });
     pick.userData.enabled = !it.hidden;
@@ -1216,7 +1506,7 @@ export function buildHouse(house: House, easy: boolean): Built {
 
   return {
     root, physics: phys, doors, containers, items, picks, sway, roomObjs, roomGroups: roomDyn, levelGroups: lvl, exits,
-    fridges, gbeds, well: wellBuilt, loco: locoBuilt, railGate: railGateBuilt, links, torchLights,
-    screenTex, mats, lights: { ambient, hemi, sun }, dispose,
+    fridges, gbeds, well: wellBuilt, loco: locoBuilt, raft: raftBuilt, railGate: railGateBuilt, riverGate: riverGateBuilt, earthWalls,
+    secretTorch: secretTorchBuilt, links, torchLights, screenTex, mats, lights: { ambient, hemi, sun }, dispose,
   };
 }

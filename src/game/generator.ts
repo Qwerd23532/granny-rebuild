@@ -3,17 +3,19 @@ import { CS, WT, GAP, FLOOR_Y, Difficulty, ItemKind, KEY_KINDS, ROUTES, ROUTE_OR
 
 export type EdgeType =
   | 'wall' | 'arch' | 'door' | 'locked' | 'shelf' | 'carpet' | 'vent' | 'window' | 'exit' | 'garage' | 'tunnel'
-  | 'grate' | 'boarded' | 'pass' | 'railgate' | 'clockpass' | 'fridgepass';
+  | 'grate' | 'boarded' | 'pass' | 'railgate' | 'clockpass' | 'fridgepass'
+  | 'torchpass' | 'brickpass' | 'riverpass' | 'earth';
 export type RoomType =
   | 'hall' | 'bedroom' | 'granny' | 'kitchen' | 'living' | 'bath' | 'storage' | 'study' | 'sewing' | 'secret' | 'guest'
   | 'garage' | 'bhall' | 'cellar' | 'boiler' | 'workshop'
-  | 'attic' | 'dungeon' | 'vault' | 'doll' | 'station' | 'shed' | 'yard';
+  | 'attic' | 'dungeon' | 'vault' | 'doll' | 'station' | 'shed' | 'yard'
+  | 'saferoom' | 'sewer' | 'river';
 export type FurnType =
   | 'bed' | 'nightstand' | 'wardrobe' | 'dresser' | 'table' | 'sofa' | 'armchair' | 'tv' | 'bookshelf' | 'counter'
   | 'fridge' | 'stove' | 'bathtub' | 'sink' | 'toilet' | 'jars' | 'chest' | 'coatrack' | 'sewing' | 'plant' | 'desk'
   | 'clock' | 'boxes' | 'workbench' | 'barrel' | 'boiler' | 'stairs' | 'stairwell' | 'hatch' | 'ladder' | 'car'
   | 'mannequin' | 'pillory' | 'stonebunk' | 'bones' | 'well' | 'loco' | 'gbed' | 'scarecrow' | 'doghouse' | 'bench'
-  | 'dollhouse' | 'dollshelf' | 'rockinghorse' | 'dolltea';
+  | 'dollhouse' | 'dollshelf' | 'rockinghorse' | 'dolltea' | 'safe' | 'raft' | 'mound';
 
 export interface Edge {
   key: string;
@@ -82,18 +84,21 @@ export interface Item {
 }
 
 export interface Decor {
-  kind: 'picture' | 'carpet' | 'clock' | 'mirror' | 'rug' | 'lamp' | 'torch';
+  kind: 'picture' | 'carpet' | 'clock' | 'mirror' | 'rug' | 'lamp' | 'torch' | 'brick';
   x: number;
   z: number;
   rot: number;
   variant: number;
   room: number;
   link?: number; // ковёр, под которым спрятан люк
+  secretTorch?: boolean; // v1.2: потайной факел в темнице, открывающий комнату с сейфом
+  secretBrick?: boolean; // v1.2: indistinguishable brick in the dungeon wall, opens the sewer room
+  edgeKey?: string; // грань torchpass/brickpass, связанная с факелом/кирпичом
 }
 
 export interface Level {
   id: number;
-  kind: 'ground' | 'upper' | 'base' | 'attic' | 'dungeon' | 'vault' | 'station';
+  kind: 'ground' | 'upper' | 'base' | 'attic' | 'dungeon' | 'vault' | 'station' | 'sewer';
   name: string;
   ox: number;
   w: number;
@@ -115,6 +120,8 @@ export interface Link {
   fb: number;
   hidden: boolean;
   found: boolean;
+  /** Бабка умеет пользоваться этим лазом (опущенная лестница на чердак, открытый люк в темницу) */
+  grannyOk?: boolean;
 }
 
 export interface ExitDef {
@@ -141,9 +148,21 @@ export interface SecretDef {
   nz: number;
 }
 
+export interface SafeDef {
+  furn: number;
+  room: number;
+  code: string;
+  opened: boolean;
+  edgeKey: string;
+  torchDecor: number;
+  torchPulled: boolean;
+}
+
 export interface House {
   seed: string;
   full: boolean; // версия 1.1: двор, чердак, темница, станция и прочие тайные места
+  v12: boolean; // версия 1.2: пёс во дворе, факел и сейф в темнице, потайной кирпич и канализация с плотом
+  diffId: Difficulty['id'];
   w: number;
   h: number;
   levels: Level[];
@@ -168,6 +187,10 @@ export interface House {
   shedRoom: number;
   well: { x: number; z: number; room: number; furn: number; itemId: number } | null;
   secret: SecretDef | null;
+  raft: { furn: number; room: number; level: number; x: number; z: number; nx: number; nz: number } | null;
+  brickRoom: number;
+  safeRoom: number;
+  safe: SafeDef | null;
   fridge: { furn: number; edge: string; tx: number; tz: number; minSlide: number; maxSlide: number } | null;
 }
 
@@ -178,6 +201,7 @@ export const ROOM_NAMES: Record<RoomType, string> = {
   boiler: 'Котельная', workshop: 'Мастерская деда',
   attic: 'Чердак', dungeon: 'Темница', vault: 'Хранилище варенья', doll: 'Кукольная комната',
   station: 'Заброшенная станция', shed: 'Сарай', yard: 'Задний дворик',
+  saferoom: 'Комната с сейфом', sewer: 'Земляной тоннель', river: 'Подземная река',
 };
 
 interface FurnSpec {
@@ -234,6 +258,9 @@ export const FURN: Record<FurnType, FurnSpec> = {
   dollshelf: { w: 1.35, d: 0.38, h: 1.95 },
   rockinghorse: { w: 0.95, d: 0.42, h: 0.82 },
   dolltea: { w: 1.2, d: 1.2, h: 0.72, surf: [0.18, 0.74, 0.1] },
+  safe: { w: 0.92, d: 0.72, h: 1.28, container: 'door', cpos: [0, 0.56, 0.04] },
+  raft: { w: 2.5, d: 3.4, h: 1.9 },
+  mound: { w: 1.5, d: 1.2, h: 0.55 },
 };
 
 /**
@@ -278,6 +305,9 @@ const RECIPES: Record<RoomType, FurnType[]> = {
   station: ['boxes', 'barrel', 'workbench', 'chest', 'bookshelf', 'bench'],
   shed: ['workbench', 'boxes', 'barrel', 'jars', 'chest'],
   yard: [],
+  saferoom: ['boxes', 'chest', 'barrel'],
+  sewer: ['barrel', 'boxes', 'workbench', 'chest', 'jars', 'barrel'],
+  river: [],
 };
 
 export const DIRS: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N E S W
@@ -301,26 +331,28 @@ export function furnToWorld(f: { x: number; z: number; rot: number }, lx: number
   return [f.x + lx * c + lz * s, f.z - lx * s + lz * c];
 }
 
-export function edgePass(e: Edge | undefined, who: 'player' | 'granny'): boolean {
+export function edgePass(e: Edge | undefined, who: 'player' | 'granny', nightmareHatches = false): boolean {
   if (!e) return true;
   switch (e.type) {
     case 'arch': case 'carpet': case 'door': case 'pass': return true;
-    case 'shelf': case 'clockpass': case 'fridgepass': return who === 'player' || e.open;
+    case 'shelf': case 'clockpass': case 'fridgepass': case 'torchpass': case 'brickpass': return who === 'player' || e.open;
     case 'locked': return !e.locked;
-    case 'vent': return who === 'player';
-    case 'grate': return who === 'player' && !e.locked;
+    case 'vent': return who === 'player' || nightmareHatches;
+    case 'grate': return (who === 'player' && !e.locked) || nightmareHatches;
     case 'boarded': return !e.locked;
+    case 'earth': return who === 'player' && !e.locked;
     default: return false;
   }
 }
 
-/** Поиск в ширину по клеткам (бабка ходит только по лестницам между этажами) */
+/** Поиск в ширину по клеткам (бабка ходит по лестницам; в v1.2 на Кошмаре пролезает и через люки/лазы!) */
 export function bfs(house: House, from: number, who: 'player' | 'granny', goal = -1) {
   const n = house.w * house.h;
   const dist = new Int16Array(n).fill(-1);
   const prev = new Int16Array(n).fill(-1);
   const q = [from];
   dist[from] = 0;
+  const nightmareHatches = who === 'granny' && house.v12 && house.diffId === 'extreme';
   for (let qi = 0; qi < q.length; qi++) {
     const c = q[qi];
     if (c === goal) break;
@@ -331,14 +363,19 @@ export function bfs(house: House, from: number, who: 'player' | 'granny', goal =
       const ni = nz * house.w + nx;
       if (dist[ni] >= 0 || house.cellRoom[ni] < 0) continue;
       if (who === 'granny' && house.blocked[ni] && ni !== goal) continue;
-      if (!edgePass(house.edges.get(edgeOf(x, z, d)), who)) continue;
+      if (who === 'granny' && house.rooms[house.cellRoom[ni]]?.type === 'river') continue;
+      if (!edgePass(house.edges.get(edgeOf(x, z, d)), who, nightmareHatches)) continue;
       dist[ni] = dist[c] + 1;
       prev[ni] = c;
       q.push(ni);
     }
     const ls = house.linkAt.get(c);
     if (ls) for (const l of ls) {
-      if (who === 'granny' && l.kind !== 'stairs') continue;
+      if (who === 'granny') {
+        const ladder = l.kind === 'hatch' && !!l.grannyOk && l.found && (!l.lockedBy || l.unlocked);
+        const nightmare = l.kind === 'hatch' && nightmareHatches && (!l.lockedBy || l.unlocked);
+        if (l.kind !== 'stairs' && !ladder && !nightmare) continue;
+      }
       const ni = l.a === c ? l.b : l.a;
       if (dist[ni] >= 0) continue;
       dist[ni] = dist[c] + 1;
@@ -349,8 +386,8 @@ export function bfs(house: House, from: number, who: 'player' | 'granny', goal =
   return { dist, prev };
 }
 
-function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, full: boolean, attempt: number): House | null {
-  const rng = new RNG(`${seed}|${diff.id}|${size.id}|${floor2 ? 2 : 1}|${full ? 11 : 10}|${attempt}`);
+function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, full: boolean, v12: boolean, attempt: number): House | null {
+  const rng = new RNG(`${seed}|${diff.id}|${size.id}|${floor2 ? 2 : 1}|${full ? 11 : 10}|${v12 ? 12 : 0}|${attempt}`);
   const YH = 6, SW = 3, SH = 2; // глубина двора и размер сарая, клеток
 
   // --- уровни: все лежат на общей сетке рядом, а рисуются каждый на своей высоте ---
@@ -365,9 +402,10 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
   addLevel('base', 'Подвал', size.wb, size.hb, -FLOOR_Y);
   if (full) {
     addLevel('attic', 'Чердак', 7, 5, (floor2 ? 2 : 1) * FLOOR_Y);
-    addLevel('dungeon', 'Темница', 6, 5, -2.2 * FLOOR_Y);
+    addLevel('dungeon', 'Темница', 6, v12 ? 7 : 5, -2.2 * FLOOR_Y);
     addLevel('vault', 'Хранилище варенья', 6, 5, -1.6 * FLOOR_Y);
     addLevel('station', 'Заброшенная станция', 14, 9, -3.6 * FLOOR_Y);
+    if (v12) addLevel('sewer', 'Земляные тоннели', 14, 9, -4.6 * FLOOR_Y);
   }
   const L0 = levels[0];
   const houseH = L0.h;
@@ -376,7 +414,7 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
   const upperLv = byKind('upper');
   const topLv = upperLv ?? L0;
   const baseLv = byKind('base')!;
-  const atticLv = byKind('attic'), dungeonLv = byKind('dungeon'), vaultLv = byKind('vault'), stationLv = byKind('station');
+  const atticLv = byKind('attic'), dungeonLv = byKind('dungeon'), vaultLv = byKind('vault'), stationLv = byKind('station'), sewerLv = byKind('sewer');
   const isBase = (lv: number) => levels[lv].kind === 'base';
   const isHouseLv = (lv: number) => { const k = levels[lv].kind; return k === 'ground' || k === 'upper' || k === 'base'; };
   const isDomesticLv = (lv: number) => { const k = levels[lv].kind; return k === 'ground' || k === 'upper'; };
@@ -410,7 +448,10 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
 
   // --- планировки ---
   let platform: Room | null = null, coalRoom: Room | null = null, driverRoom: Room | null = null, depotRoom: Room | null = null, waitRoom: Room | null = null, ticketRoom: Room | null = null;
+  let safeRoom: Room | null = null, cryptRoom: Room | null = null, brickRoom: Room | null = null;
+  let riverRoom: Room | null = null, sewerEntryRoom: Room | null = null;
   const stationRooms: Room[] = [];
+  const sewerRooms: Room[] = [];
   for (const L of levels) {
     if (L.kind === 'station') {
       L.r = 2;
@@ -434,8 +475,34 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
       add(11, 7, 3, 2, false, 'Водокачка');
       continue;
     }
+    if (L.kind === 'sewer') {
+      // Земляные тоннели вокруг подземной реки: никаких дверей — только природные арки и земляные стены под лопату.
+      // Открытые проходы сразу выводят на Северный и Южный берега реки к причалу с плотом.
+      L.r = 2;
+      const addS = (x: number, y: number, w: number, h: number, hall: boolean, name: string) => {
+        const r = mk(L.ox + x, y, w, h, hall, L.id);
+        r.type = 'sewer';
+        r.name = name;
+        sewerRooms.push(r);
+        return r;
+      };
+      sewerEntryRoom = addS(0, 0, 4, 2, false, 'Земляной лаз');
+      addS(4, 0, 4, 2, false, 'Корневой отнорок');
+      addS(8, 0, 6, 2, false, 'Старая выработка');
+      addS(0, 2, 14, 1, true, 'Северный тоннель');
+      addS(0, 3, 1, 3, false, 'Западный берег');
+      addS(1, 3, 13, 1, false, 'Северный берег');
+      riverRoom = mk(L.ox + 1, 4, 13, 2, false, L.id);
+      riverRoom.type = 'river';
+      riverRoom.name = 'Подземная река';
+      addS(0, 6, 14, 1, true, 'Южный тоннель');
+      addS(0, 7, 4, 2, false, 'Нора смотрителя');
+      addS(4, 7, 4, 2, false, 'Земляной склад');
+      addS(8, 7, 6, 2, false, 'Тупик с ящиками');
+      continue;
+    }
     if (L.kind === 'dungeon') {
-      // осмысленная планировка темницы: каменный коридор и 4 камеры вокруг него
+      // осмысленная планировка темницы: каменный коридор и 4 камеры (+ в v1.2 потайная комната с сейфом)
       L.r = 2;
       const addD = (x: number, y: number, w: number, h: number, hall: boolean, name: string) => {
         const rm = mk(L.ox + x, y, w, h, hall, L.id);
@@ -447,7 +514,14 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
       addD(3, 0, 3, 2, false, 'Комната с колодками');
       addD(0, 2, 6, 1, true, 'Каменный коридор');
       addD(0, 3, 3, 2, false, 'Пост стражи');
-      addD(3, 3, 3, 2, false, 'Сырой склеп');
+      cryptRoom = addD(3, 3, 3, 2, false, 'Сырой склеп');
+      if (v12) {
+        brickRoom = addD(0, 5, 3, 2, false, 'Потайная комната');
+        brickRoom.secret = true;
+        safeRoom = addD(3, 5, 3, 2, false, 'Комната с сейфом');
+        safeRoom.type = 'saferoom';
+        safeRoom.secret = true;
+      }
       continue;
     }
     const r = L.h >= 6 ? rng.int(2, L.h - 3) : rng.int(1, Math.max(1, L.h - 2));
@@ -520,10 +594,11 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
   }
   const pairIds = (k: string) => k.split('-').map(Number) as [number, number];
 
-  // --- связность деревом дверей внутри каждого уровня (двор и станция — вручную) ---
+  // --- связность деревом дверей внутри каждого уровня (двор, станция, канализация и потайные комнаты темницы — вручную) ---
   for (const lv of levels) {
     if (stationLv && lv.id === stationLv.id) continue;
-    const local = rooms.filter((r) => r.level === lv.id && !isYard(r.id)).map((r) => r.id);
+    if (sewerLv && lv.id === sewerLv.id) continue;
+    const local = rooms.filter((r) => r.level === lv.id && !isYard(r.id) && r !== safeRoom && r !== brickRoom).map((r) => r.id);
     if (!local.length) continue;
     const localSet = new Set(local);
     const halls = local.filter((id) => rooms[id].hall);
@@ -565,6 +640,36 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
     if (!railGate) return null;
   }
 
+  // --- v1.2: земляные тоннели (без дверей: открытые арки к берегам реки, проходы и земляные стены под лопату) ---
+  if (v12 && sewerLv) {
+    const S = sewerLv.ox;
+    const eH = (x: number, z: number, t: EdgeType) => { const e = setE(`H${S + x},${z}`, t); if (e && t === 'earth') e.locked = true; return e; };
+    const eV = (x: number, z: number, t: EdgeType) => { const e = setE(`V${S + x},${z}`, t); if (e && t === 'earth') e.locked = true; return e; };
+    // северная часть тоннелей
+    eH(2, 2, 'arch');   // Земляной лаз -> Северный тоннель
+    eH(5, 2, 'earth');  // Корневой отнорок -> Северный тоннель (прокопать)
+    eH(10, 2, 'arch');  // Старая выработка -> Северный тоннель (без двери)
+    eV(4, 0, 'earth');  // Земляной лаз -> Корневой отнорок (прокопать)
+    eV(8, 0, 'earth');  // Корневой отнорок -> Старая выработка (прокопать)
+    // открытые проходы прямо к реке и обоим берегам (чтобы сразу видеть реку и причал с плотом)
+    eH(0, 3, 'arch');   // Северный тоннель -> Западный берег
+    eH(0, 6, 'arch');   // Западный берег -> Южный тоннель
+    eH(2, 3, 'arch');   // Северный тоннель -> Северный берег
+    eH(10, 3, 'arch');  // Северный тоннель -> Северный берег (восточный спуск)
+    // открытые берега вдоль реки — без глухих стен, чтобы река и плот хорошо просматривались с обоих берегов
+    for (let x = 1; x <= 13; x++) { eH(x, 4, 'pass'); eH(x, 6, 'pass'); }
+    eV(1, 4, 'pass'); eV(1, 5, 'pass');
+    // южная часть тоннелей (только арки и земляные стены, без дверей)
+    eH(1, 7, 'arch');   // Южный тоннель -> Нора смотрителя
+    eH(5, 7, 'earth');  // Земляной склад -> Южный тоннель (прокопать)
+    eH(10, 7, 'arch');  // Тупик с ящиками -> Южный тоннель (без двери)
+    eV(4, 7, 'earth');  // Нора смотрителя -> Земляной склад (прокопать)
+    eV(8, 7, 'earth');  // Земляной склад -> Тупик с ящиками (прокопать)
+    // широкий речной выход на восток (2 клетки в ширину, без столба посередине)
+    const riverPass = eV(14, 4, 'riverpass');
+    if (!riverPass || !eV(14, 5, 'riverpass')) return null;
+  }
+
   // --- двор: газон и площадка соединены, у сарая дверь на ключ ---
   if (full) {
     const shedLeft = shedX === L0.ox;
@@ -588,10 +693,10 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
   const housePlain = rooms.filter((q) => !q.hall && isHouseLv(q.level) && !isYard(q.id));
   const domestic = housePlain.filter((q) => isDomesticLv(q.level));
   const leaves = domestic.filter((q) => q.children.length === 0);
-  let startC = leaves.filter((q) => q.w * q.h >= 4 && q.level === topLv.id);
-  if (!startC.length) startC = leaves.filter((q) => q.w * q.h >= 4);
+  let startC = leaves.filter((q) => q.w * q.h >= 4);
   if (!startC.length) return null;
-  const start = rng.pick(startC);
+  // взвешенный выбор: верхний этаж чаще, но не всегда — так сиды разнообразнее
+  const start = rng.weighted(startC, (q) => (q.level === topLv.id ? 2.4 : 1));
   const anc = new Set<number>();
   for (let c = start.id; c >= 0; c = rooms[c].parent) anc.add(c);
 
@@ -758,6 +863,11 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
   const head = others.slice(0, 3), tail = rng.shuffle(others.slice(3));
   const deck: RoomType[] = ['living', 'kitchen', 'bath', ...rng.shuffle<RoomType>(['guest', 'sewing', 'study', 'storage', 'guest', 'bath', 'study', 'storage', 'guest'])];
   [...head, ...tail].forEach((q, i) => { q.type = deck[i % deck.length]; });
+  // гарантируем хотя бы одну настоящую кухню, но никогда не превращаем в неё стартовую спальню
+  if (!domestic.some((q) => q.type === 'kitchen')) {
+    const kitchenC = domestic.filter((q) => q !== start && q !== garage.room && !q.locked && !q.secret && q.children.length === 0 && q.w * q.h >= 4);
+    if (kitchenC.length) setType(rng.pick(kitchenC), 'kitchen');
+  }
   for (const q of rooms) {
     if (isYard(q.id) || isStation(q.id)) continue;
     if (isHouseLv(q.level)) {
@@ -835,8 +945,9 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
       for (const e of es) {
         for (const [host, vr] of [[ra, rb], [rb, ra]] as [Room, Room][]) {
           if (!isDomesticLv(host.level) || host.hall || host.secret || host.locked || isYard(host.id)) continue;
+          if (host === start || host === garage.room) continue;
           if (vr.hall || vr.secret || vr.locked || vr.children.length || isYard(vr.id) || !isDomesticLv(vr.level)) continue;
-          if (vr === start || vr === garage.room || host === garage.room || touchesCar(e)) continue;
+          if (vr === start || vr === garage.room || touchesCar(e)) continue;
           if (e.type !== 'wall') continue;
           const [ax, az, bx, bz] = cellsOf(e);
           const hostSide = e.a === host.id;
@@ -858,9 +969,20 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
         }
       }
     }
-    cands.sort((p, q) => q.score - p.score);
     if (!cands.length) return null;
-    const c0 = cands[0];
+    // холодильник, за которым прячется хранилище варенья, стоит только на кухне
+    const kitchenCands = cands.filter((c) => c.host.type === 'kitchen').sort((p, q) => q.score - p.score);
+    let c0: (typeof cands)[number];
+    if (kitchenCands.length) {
+      c0 = kitchenCands[0];
+    } else {
+      // фолбэк больше никогда не трогает стартовую комнату
+      const anyCand = [...cands].filter((c) => c.host !== start).sort((p, q) => q.score - p.score)[0];
+      if (!anyCand) return null;
+      setType(anyCand.host, 'kitchen');
+      anyCand.host.name = ROOM_NAMES.kitchen;
+      c0 = anyCand;
+    }
     vaultEdge = c0.e;
     vaultEdge.type = 'fridgepass';
     const vr = c0.vault;
@@ -940,6 +1062,78 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
       }
     }
     dr.children = [];
+  }
+
+  // ========== v1.2: ТЕМНИЦА -> ПОТАЙНАЯ КОМНАТА ЗА ОБЫЧНЫМ КИРПИЧОМ, В ПОЛУ ЛЮК В КАНАЛИЗАЦИЮ ==========
+  let brickEdge: Edge | null = null;
+  let brickSpot: { x: number; z: number; rot: number; room: number } | null = null;
+  if (v12 && dungeonLv && brickRoom) {
+    const guardId = roomAt(dungeonLv.ox, 3);
+    if (guardId < 0) return null;
+    brickEdge = setE(`H${dungeonLv.ox + 1},5`, 'brickpass');
+    if (!brickEdge) return null;
+    setE(`H${dungeonLv.ox},5`, 'wall');
+    setE(`H${dungeonLv.ox + 2},5`, 'wall');
+    brickRoom.parent = guardId;
+    brickRoom.parentEdge = brickEdge.key;
+    rooms[guardId].children.push(brickRoom.id);
+    secretRooms.push(brickRoom);
+    // Потайной кирпич: случайное место на одной из стен Поста стражи, но НЕ над дверью в потайную комнату
+    const wallSpotCands: { x: number; z: number; d: number }[] = [];
+    for (let z = 3; z <= 4; z++) for (let x = dungeonLv.ox; x <= dungeonLv.ox + 2; x++) {
+      const c = z * W + x;
+      if (cellRoom[c] !== guardId || used.has(c)) continue;
+      const sides: number[] = [];
+      for (let d = 0; d < 4; d++) {
+        const ed = edges.get(edgeOf(x, z, d));
+        if (ed?.type === 'wall') sides.push(d);
+      }
+      if (sides.length) wallSpotCands.push({ x, z, d: rng.pick(sides) });
+    }
+    if (!wallSpotCands.length) return null;
+    const bSpot = rng.pick(wallSpotCands);
+    used.add(bSpot.z * W + bSpot.x);
+    const offB = CS / 2 - WT / 2 - 0.04;
+    brickSpot = {
+      x: (bSpot.x + 0.5) * CS + DIRS[bSpot.d][0] * offB,
+      z: (bSpot.z + 0.5) * CS + DIRS[bSpot.d][1] * offB,
+      rot: ROT_BY_SIDE[bSpot.d],
+      room: guardId,
+    };
+  }
+
+  // ========== v1.2: ТЕМНИЦА -> ПОТАЙНАЯ КОМНАТА С СЕЙФОМ (открывается опусканием факела) ==========
+  let torchEdge: Edge | null = null;
+  let torchSpot: { x: number; z: number; rot: number; room: number } | null = null;
+  let safeF: Furn | null = null;
+  if (v12 && dungeonLv && cryptRoom && safeRoom) {
+    torchEdge = setE(`H${dungeonLv.ox + 4},5`, 'torchpass');
+    if (!torchEdge) return null;
+    setE(`H${dungeonLv.ox + 3},5`, 'wall');
+    setE(`H${dungeonLv.ox + 5},5`, 'wall');
+    // Потайной факел: случайная свободная стена Сырого склепа (внешне не отличается от остальных факелов)
+    const torchCands: { x: number; z: number; d: number }[] = [];
+    for (let z = cryptRoom.y; z < cryptRoom.y + cryptRoom.h; z++) for (let x = cryptRoom.x; x < cryptRoom.x + cryptRoom.w; x++) {
+      const c = z * W + x;
+      if (cellRoom[c] !== cryptRoom.id || used.has(c) || blocked[c]) continue;
+      const sides: number[] = [];
+      for (let d = 0; d < 4; d++) if (edges.get(edgeOf(x, z, d))?.type === 'wall') sides.push(d);
+      if (sides.length) torchCands.push({ x, z, d: rng.pick(sides) });
+    }
+    if (!torchCands.length) return null;
+    const tp = rng.pick(torchCands);
+    used.add(tp.z * W + tp.x);
+    const off = CS / 2 - WT / 2 - 0.025;
+    torchSpot = {
+      x: (tp.x + 0.5) * CS + DIRS[tp.d][0] * off,
+      z: (tp.z + 0.5) * CS + DIRS[tp.d][1] * off,
+      rot: ROT_BY_SIDE[tp.d],
+      room: cryptRoom.id,
+    };
+    // Сейф стоит в центре восточной стены секретной комнаты, лицом прямо к входу
+    const sx = dungeonLv.ox + 5, sz = 5;
+    used.add(sz * W + sx);
+    safeF = place('safe', sx, sz, 1, safeRoom.id, false);
   }
 
   // машина в гараже
@@ -1028,13 +1222,15 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
     const atticUp = rooms.filter((q) => q.level === atticLv!.id && !q.hall).flatMap((rm) => slotsOfRoom(rm, false));
     const atticLo = rooms.filter((q) => q.level === topLv.id && rootOpen(q) && q !== start).flatMap((rm) => slotsOfRoom(rm, true));
     if (!atticUp.length || !atticLo.length) return null;
-    makeHatch(rng.pick(atticUp), rng.pick(atticLo), true, 'rope');
+    // Бабка умеет лазать на чердак по опущенной лестнице
+    makeHatch(rng.pick(atticUp), rng.pick(atticLo), true, 'rope').grannyOk = true;
 
     // 2) ТЕМНИЦА: люк в полу первого этажа под обычным ковром (среди других ковров — ищи!)
     const RUG_TYPES: RoomType[] = ['living', 'bedroom', 'granny', 'guest', 'study', 'sewing'];
-    const dungeonHome = rooms.filter((q) => q.level === L0.id && !q.hall && rootOpen(q) && !hatchRooms.has(q.id) && q.w * q.h >= 4);
-    dungeonHome.sort((p, q) => (RUG_TYPES.includes(q.type) ? 1 : 0) - (RUG_TYPES.includes(p.type) ? 1 : 0) || rng.next() - 0.5);
-    const dungeonLo = rooms.filter((q) => q.level === dungeonLv!.id && !q.hall).flatMap((rm) => slotsOfRoom(rm, true));
+    // люк в темницу никогда не ставим в стартовую комнату — иначе он всегда под ногами
+    const dungeonHome = rooms.filter((q) => q.level === L0.id && !q.hall && q !== start && rootOpen(q) && !hatchRooms.has(q.id) && q.w * q.h >= 4);
+    dungeonHome.sort((p, q) => ((RUG_TYPES.includes(q.type) ? 1 : 0) - (RUG_TYPES.includes(p.type) ? 1 : 0)) + (rng.next() - 0.5) * 1.6);
+    const dungeonLo = rooms.filter((q) => q.level === dungeonLv!.id && !q.hall && q !== safeRoom && q !== brickRoom).flatMap((rm) => slotsOfRoom(rm, true));
     for (const q of dungeonHome) {
       const cells = slotsOfRoom(q, false);
       if (!cells.length || !dungeonLo.length) continue;
@@ -1042,6 +1238,7 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
       cells.sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
       const u = cells[0];
       const link = makeHatch(u, rng.pick(dungeonLo), true, 'rug');
+      link.grannyOk = true; // в открытый люк под ковром бабка тоже спускается
       hatchRooms.add(q.id);
       dungeonRug = { room: q.id, x: (u.x + 0.5) * CS, z: (u.z + 0.5) * CS, link: link.id };
       break;
@@ -1054,6 +1251,15 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
     if (!shedCells.length || !stationLo.length) return null;
     const hayCell = shedCells.sort((a, b) => b.z - a.z || Math.abs(a.x - shedX - 1) - Math.abs(b.x - shedX - 1))[0];
     makeHatch(hayCell, rng.pick(stationLo), true, 'hay', 'depot_key');
+
+    // 4) v1.2: ЗЕМЛЯНЫЕ ТОННЕЛИ — люк в полу потайной комнаты за кирпичом в темнице, заперт на замок ключом от канализации
+    if (v12 && brickRoom && sewerLv && sewerEntryRoom) {
+      const entrySlots = slotsOfRoom(brickRoom, false);
+      const sewerLo = slotsOfRoom(sewerEntryRoom, true);
+      if (!entrySlots.length || !sewerLo.length) return null;
+      const sewerHatch = makeHatch(rng.pick(entrySlots), rng.pick(sewerLo), false, undefined, 'sewer_key');
+      sewerHatch.found = true; // люк на виду и сразу с замком
+    }
   }
 
   // колодец и огород на газоне
@@ -1108,6 +1314,39 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
     }
   }
 
+  // v1.2: земляные тоннели — непроходимая подземная река, плот у южного берега и кучи земли для лопаты
+  let raftX = 0, raftZ = 0, raftF: Furn | null = null;
+  const moundFurns: Furn[] = [];
+  if (v12 && sewerLv && riverRoom) {
+    const S = sewerLv.ox;
+    // река непроходима: клетки русла помечаем занятыми (мебель, предметы и Бабуля туда не попадут)
+    for (let z = riverRoom.y; z < riverRoom.y + riverRoom.h; z++) for (let x = riverRoom.x; x < riverRoom.x + riverRoom.w; x++) {
+      used.add(z * W + x);
+      blocked[z * W + x] = 1;
+    }
+    // недостроенный плот стоит на реке у деревянного причала на южном берегу — с берега сразу виден и доступен
+    raftX = (S + 6.5) * CS; raftZ = 6 * CS - 1.5;
+    raftF = mkFurn('raft', raftX, raftZ, 1, riverRoom.id);
+    // оставляем подход к причалу на Южном тоннеле свободным от случайной мебели
+    used.add(6 * W + (S + 6));
+    used.add(6 * W + (S + 7));
+    // кучи земли в самих тоннелях: раскапываются лопатой, внутри могут лежать предметы
+    for (const rm of sewerRooms) {
+      if (rm.hall || rm.name === 'Северный берег' || rm.name === 'Западный берег') continue;
+      const cells: [number, number][] = [];
+      for (let z = rm.y; z < rm.y + rm.h; z++) for (let x = rm.x; x < rm.x + rm.w; x++) {
+        const c = z * W + x;
+        if (!used.has(c) && !blocked[c] && !hasOpening(x, z)) cells.push([x, z]);
+      }
+      rng.shuffle(cells);
+      for (const [x, z] of cells.slice(0, 2)) {
+        used.add(z * W + x);
+        blocked[z * W + x] = 1;
+        moundFurns.push(mkFurn('mound', (x + 0.5) * CS + rng.range(-0.22, 0.22), (z + 0.5) * CS + rng.range(-0.22, 0.22), rng.int(0, 3), rm.id));
+      }
+    }
+  }
+
   const linkAt = new Map<number, Link[]>();
   for (const l of links) for (const c of [l.a, l.b]) {
     if (!linkAt.has(c)) linkAt.set(c, []);
@@ -1116,7 +1355,7 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
 
   // обычная расстановка мебели по комнатам
   for (const rm of rooms) {
-    if (rm.type === 'yard' || rm === platform) continue;
+    if (rm.type === 'yard' || rm === platform || rm === riverRoom || rm.name === 'Северный берег') continue;
     const slots: [number, number, number][] = [];
     const interior: [number, number][] = [];
     for (let z = rm.y; z < rm.y + rm.h; z++) for (let x = rm.x; x < rm.x + rm.w; x++) {
@@ -1154,10 +1393,10 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
 
   // --- декор ---
   const decor: Decor[] = [];
-  const ROUGH: RoomType[] = ['garage', 'shed', 'station', 'dungeon', 'attic', 'cellar', 'boiler', 'workshop', 'bhall'];
+  const ROUGH: RoomType[] = ['garage', 'shed', 'station', 'sewer', 'river', 'saferoom', 'dungeon', 'attic', 'cellar', 'boiler', 'workshop', 'bhall'];
   const RUG_TYPES2: RoomType[] = ['living', 'bedroom', 'granny', 'guest', 'study', 'sewing'];
   for (const rm of rooms) {
-    if (rm.type === 'yard') continue;
+    if (rm.type === 'yard' || rm.type === 'river') continue;
     const rough = ROUGH.includes(rm.type);
     let carpets = 0;
     if (!rough) for (let z = rm.y; z < rm.y + rm.h; z++) for (let x = rm.x; x < rm.x + rm.w; x++) {
@@ -1176,11 +1415,19 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
         else if (rm.type !== 'storage') decor.push({ ...base, kind: 'picture', variant: rng.int(0, 5) });
       }
     }
-    // свет: в темнице факелы, в технических комнатах голая лампочка, иначе абажуры
+    // свет: в темнице факелы (+ в v1.2 потайной опускаемый факел в Сыром склепе), в комнате с сейфом тёплый фонарь
     if (rm.type === 'dungeon') {
+      if (torchSpot && torchEdge && rm.id === torchSpot.room) {
+        decor.push({ kind: 'torch', x: torchSpot.x, z: torchSpot.z, rot: torchSpot.rot, variant: 1, room: rm.id, secretTorch: true, edgeKey: torchEdge.key });
+      }
+      if (brickSpot && brickEdge && rm.id === brickSpot.room) {
+        decor.push({ kind: 'brick', x: brickSpot.x, z: brickSpot.z, rot: brickSpot.rot, variant: 0, room: rm.id, secretBrick: true, edgeKey: brickEdge.key });
+      }
       const n = Math.max(1, Math.floor((rm.w + rm.h) / 3));
       const wallSpots: { x: number; z: number; rot: number }[] = [];
       for (let z = rm.y; z < rm.y + rm.h; z++) for (let x = rm.x; x < rm.x + rm.w; x++) {
+        if (torchSpot && rm.id === torchSpot.room && Math.hypot((x + 0.5) * CS - torchSpot.x, (z + 0.5) * CS - torchSpot.z) < 1.35) continue;
+        if (brickSpot && rm.id === brickSpot.room && Math.hypot((x + 0.5) * CS - brickSpot.x, (z + 0.5) * CS - brickSpot.z) < 1.35) continue;
         for (let d = 0; d < 4; d++) {
           if (edges.get(edgeOf(x, z, d))?.type !== 'wall') continue;
           if (slotFurn.has(`${z * W + x}:${d}`)) continue;
@@ -1193,6 +1440,8 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
         const spot = wallSpots[Math.floor((i + 0.5) * wallSpots.length / Math.min(n, wallSpots.length))];
         decor.push({ kind: 'torch', x: spot.x, z: spot.z, rot: spot.rot, variant: 0, room: rm.id });
       }
+    } else if (rm.type === 'saferoom') {
+      decor.push({ kind: 'lamp', x: (rm.x + 1.2) * CS, z: (rm.y + 1) * CS, rot: 0, variant: 3, room: rm.id });
     } else {
       const lampVar = rough ? 3 : rng.int(0, 2);
       if (rm.hall) {
@@ -1219,6 +1468,7 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
   interface Spot { x: number; y: number; z: number; room: number; furn: number; hidden: boolean; used: boolean }
   const spots: Spot[] = [];
   for (const f of furniture) {
+    if (f.type === 'safe' || f.type === 'raft' || f.type === 'mound') continue;
     const sp = FURN[f.type];
     if (sp.container && sp.cpos) {
       const [wx, wz] = furnToWorld(f, sp.cpos[0], sp.cpos[2]);
@@ -1230,7 +1480,7 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
     }
   }
   for (const rm of rooms) {
-    if (rm.type === 'yard') continue;
+    if (rm.type === 'yard' || rm.type === 'river') continue;
     const x0 = rm.x * CS + 0.7, x1 = (rm.x + rm.w) * CS - 0.7;
     const z0 = rm.y * CS + 0.7, z1 = (rm.y + rm.h) * CS - 0.7;
     const rf = furniture.filter((f) => f.room === rm.id);
@@ -1274,6 +1524,34 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
     { route: 'car', needs: needsOf('car'), edge: garage.edge, room: garage.room.id, x: gfr.x, z: gfr.z, nx: outX, nz: outZ, furn: car.id },
     { route: 'tunnel', needs: needsOf('tunnel'), edge: tunnelEdge, room: tunnelEdge.a < 0 ? tunnelEdge.b : tunnelEdge.a, x: tfr.x, z: tfr.z, nx: -tfr.nx * tin, nz: -tfr.nz * tin, furn: -1 },
   ];
+  if (full && platform && locoF) {
+    const railGateEdge = [...edges.values()].find((e) => e.type === 'railgate')!;
+    exits.push({
+      route: 'train',
+      needs: [...ROUTES.train.items],
+      edge: railGateEdge,
+      room: platform.id,
+      x: locoX,
+      z: locoZ,
+      nx: 1,
+      nz: 0,
+      furn: locoF.id,
+    });
+  }
+  if (v12 && sewerLv && riverRoom && raftF) {
+    const riverEdge = [...edges.values()].find((e) => e.type === 'riverpass')!;
+    exits.push({
+      route: 'raft',
+      needs: [...ROUTES.raft.items],
+      edge: riverEdge,
+      room: riverRoom.id,
+      x: raftX,
+      z: raftZ,
+      nx: 1,
+      nz: 0,
+      furn: raftF.id,
+    });
+  }
   const zoneRooms = (zone: number) => housePlain.filter((q) => zoneOf(q.id) === zone).map((q) => q.id);
   const rootRooms = zoneRooms(-1);
   const rootNoStart = rootRooms.filter((id) => id !== start.id);
@@ -1343,12 +1621,19 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
     items.push(wellItem);
     // если ключ от сарая не в колодце — кладём его в открытую часть дома, в будку или в грядку
     let shedKeyPlaced = shedInWell;
-    // ключ от депо открывает люк под сеном — спрятан в темнице
-    if (!putItem('depot_key', rooms.filter((q) => q.level === dungeonLv!.id && !q.hall).map((q) => q.id), [], true)) return null;
-    // станция
-    if (!putItem('coal', [coalRoom!.id], [coalRoom!.id], true)) return null;
-    if (!putItem('loco_key', [driverRoom!.id], [driverRoom!.id], true)) return null;
-    if (!putItem('regulator', [depotRoom!.id], [depotRoom!.id], true)) return null;
+    // ключ от депо открывает люк под сеном — спрятан в обычной части темницы (не в потайных комнатах!)
+    if (!putItem('depot_key', rooms.filter((q) => q.level === dungeonLv!.id && !q.hall && q !== safeRoom && q !== brickRoom).map((q) => q.id), [], true)) return null;
+    // станция: в v1.2 уголь, ключ машиниста и рычаг могут лежать вообще где угодно — в доме, во дворе, в темнице, на станции и в канализации
+    if (v12) {
+      const trainPool = rooms.filter((q) => q !== safeRoom && q !== brickRoom).map((q) => q.id);
+      for (const tk of ['coal', 'loco_key', 'regulator'] as ItemKind[]) {
+        if (!putItem(tk, trainPool, trainPool, true)) return null;
+      }
+    } else {
+      if (!putItem('coal', [coalRoom!.id], [coalRoom!.id], true)) return null;
+      if (!putItem('loco_key', [driverRoom!.id], [driverRoom!.id], true)) return null;
+      if (!putItem('regulator', [depotRoom!.id], [depotRoom!.id], true)) return null;
+    }
     putItem('jam', stationRooms.map((q) => q.id), stationRooms.map((q) => q.id));
     // хранилище варенья
     const vaultRooms = rooms.filter((q) => q.level === vaultLv!.id).map((q) => q.id);
@@ -1388,9 +1673,59 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
       items.push(it);
       f.item = it.id;
     });
+    // v1.2: кучи земли в тоннелях — предмет лежит прямо на дне раскопанной ямы (не летает в воздухе!)
+    moundFurns.forEach((f, idx) => {
+      if (idx > 0 && !rng.chance(0.55)) return;
+      const bk: ItemKind = rng.pick(bedPool);
+      const it: Item = { id: items.length, kind: bk, x: f.x, y: 0.025, z: f.z, room: f.room, furn: f.id, hidden: true, taken: false, dug: true };
+      items.push(it);
+      f.item = it.id;
+    });
     if (!shedKeyPlaced) {
       if (!putItem('shed_key', domesticOpen, openRoot)) return null;
     }
+  }
+
+  // --- v1.2: сейф в темнице, листочек с паролем (в любом месте) и детали плота в канализации ---
+  let safeObj: SafeDef | null = null;
+  if (v12 && safeRoom && safeF && torchEdge) {
+    const safeCode = String(rng.int(1, 9)) + String(rng.int(0, 9)) + String(rng.int(0, 9)) + String(rng.int(0, 9));
+    const cp = FURN.safe.cpos!;
+    const [wx, wz] = furnToWorld(safeF, cp[0], cp[2]);
+    const safeRewardItem: Item = { id: items.length, kind: 'raft_sail', x: wx, y: cp[1], z: wz, room: safeRoom.id, furn: safeF.id, hidden: true, taken: false };
+    items.push(safeRewardItem);
+    safeF.item = safeRewardItem.id;
+    safeObj = { furn: safeF.id, room: safeRoom.id, code: safeCode, opened: false, edgeKey: torchEdge.key, torchDecor: -1, torchPulled: false };
+    // дополнительная награда в комнате с сейфом (на полу рядом)
+    const srSpots = spots.filter((s) => !s.used && s.room === safeRoom.id && s.furn < 0);
+    if (srSpots.length) {
+      const sp = rng.pick(srSpots);
+      sp.used = true;
+      items.push({ id: items.length, kind: 'pie', x: sp.x, y: sp.y, z: sp.z, room: sp.room, furn: -1, hidden: false, taken: false });
+    }
+    // листочек с паролем может заспавниться в ЛЮБОМ доступном месте дома, двора, чердака, подвала, темницы и канализации!
+    const noteRooms = rooms.filter((r) => r !== safeRoom && r.type !== 'station' && r.type !== 'river').map((r) => r.id);
+    const noteSpot = rng.pick(spots.filter((s) => !s.used && !(s.furn >= 0 && furniture[s.furn].locked) && noteRooms.includes(s.room)));
+    if (!noteSpot) return null;
+    noteSpot.used = true;
+    items.push({ id: items.length, kind: 'safe_note', x: noteSpot.x, y: noteSpot.y, z: noteSpot.z, room: noteSpot.room, furn: noteSpot.furn, hidden: noteSpot.hidden, taken: false });
+
+    // ключ от канализации лежит где-то в доме (открытая часть, без потайных комнат)
+    if (!putItem('sewer_key', domesticOpen.length ? domesticOpen : openRoot, openRoot)) return null;
+    // канализация: полезные мелочи в комнатах + две из трёх деталей плота могут лежать где угодно (третья — парус — уже в сейфе)
+    if (sewerLv) {
+      const sewerIds = sewerRooms.filter((r) => r.type !== 'river').map((r) => r.id);
+      putItem('jam', sewerIds, sewerIds);
+      putItem('pie', sewerIds, sewerIds);
+      if (diff.granny) putItem('bolt', sewerIds, sewerIds);
+      const raftPool = rooms.filter((r) => r !== safeRoom && r !== brickRoom && r.type !== 'river').map((r) => r.id);
+      if (!putItem('raft_planks', raftPool, raftPool, true)) return null;
+      if (!putItem('raft_rope', raftPool, raftPool, true)) return null;
+    }
+    // гарантированная банка варенья для отвлечения дворового пса
+    putItem('jam', domesticOpen.length ? domesticOpen : openRoot, openRoot, true);
+    safeObj.torchDecor = decor.findIndex((d) => d.secretTorch && d.edgeKey === torchEdge!.key);
+    if (safeObj.torchDecor < 0) return null;
   }
 
   // --- стартовая позиция ---
@@ -1403,7 +1738,7 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
   const startCell = scell[1] * W + scell[0];
 
   const house: House = {
-    seed, full, w: W, h: H, levels, rooms, cellRoom, cellLevel, edges, furniture, items, decor, links, linkAt, exits, blocked,
+    seed, full, v12, diffId: diff.id, w: W, h: H, levels, rooms, cellRoom, cellLevel, edges, furniture, items, decor, links, linkAt, exits, blocked,
     creaky: new Uint8Array(W * H),
     start: { x: sx, z: sz, yaw: Math.atan2(-dx, -dz) + 0.07, cell: startCell },
     grannyCell: 0, attempt, houseH,
@@ -1412,6 +1747,10 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
     shedRoom: full ? shed!.id : -1,
     well: full && wellFurn ? { x: wellX, z: wellZ, room: yardMain!.id, furn: wellFurn.id, itemId: items.find((it) => it.well)!.id } : null,
     secret: full ? { needs: ['coal', 'loco_key', 'regulator'], room: platform!.id, level: stationLv!.id, x: locoX, z: locoZ, furn: locoF!.id, gateEdge: [...edges.values()].find((e) => e.type === 'railgate')!, nx: 1, nz: 0 } : null,
+    raft: v12 && sewerLv && riverRoom && raftF ? { furn: raftF.id, room: riverRoom.id, level: sewerLv.id, x: raftX, z: raftZ, nx: 1, nz: 0 } : null,
+    brickRoom: brickRoom ? brickRoom.id : -1,
+    safeRoom: safeRoom ? safeRoom.id : -1,
+    safe: safeObj,
     fridge: full && fridgeFurn && vaultEdge && fridgeInfo ? { furn: fridgeFurn.id, edge: vaultEdge.key, ...fridgeInfo } : null,
   };
 
@@ -1435,11 +1774,11 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
   return house;
 }
 
-/** Симуляция прохождения: всё достижимо, у каждого побега (включая секретный) есть все предметы. */
+/** Симуляция прохождения: всё достижимо, у каждого побега (включая секретный и сейф в 1.2) есть все предметы. */
 export function validate(house: House): boolean {
   const have = new Set<ItemKind>();
   const n = house.w * house.h;
-  for (let iter = 0; iter < 20; iter++) {
+  for (let iter = 0; iter < 24; iter++) {
     const seen = new Uint8Array(n);
     const q = [house.start.cell];
     seen[house.start.cell] = 1;
@@ -1451,12 +1790,16 @@ export function validate(house: House): boolean {
         if (nx < 0 || nz < 0 || nx >= house.w || nz >= house.h) continue;
         const ni = nz * house.w + nx;
         if (seen[ni] || house.cellRoom[ni] < 0) continue;
+        if (house.safeRoom >= 0 && house.cellRoom[ni] === house.safeRoom && !have.has('safe_note')) continue;
         const e = house.edges.get(edgeOf(x, z, d));
         if (e) {
-          if (e.type === 'wall' || e.type === 'window' || e.type === 'exit' || e.type === 'garage' || e.type === 'tunnel' || e.type === 'railgate') continue;
+          if (e.type === 'wall' || e.type === 'window' || e.type === 'exit' || e.type === 'garage' || e.type === 'tunnel' || e.type === 'railgate' || e.type === 'riverpass') continue;
           if (e.type === 'locked' && !have.has(e.keyKind!)) continue;
           if (e.type === 'grate' && !have.has('screwdriver')) continue;
           if (e.type === 'boarded' && !have.has('hammer')) continue;
+          if (e.type === 'torchpass' && !have.has('safe_note')) continue;
+          if (e.type === 'earth' && !have.has('shovel')) continue;
+          if (e.type === 'brickpass' && !have.has('safe_note')) continue;
         }
         seen[ni] = 1;
         q.push(ni);
@@ -1474,25 +1817,29 @@ export function validate(house: House): boolean {
       if (!reach.has(it.room) || have.has(it.kind)) continue;
       if (it.well && !have.has('crank')) continue;
       if (it.dug && !have.has('shovel')) continue;
+      if (it.kind === 'raft_sail' && !have.has('safe_note')) continue;
       have.add(it.kind);
       grew = true;
     }
     if (!grew) {
-      if (reach.size !== house.rooms.length) return false;
+      if (house.rooms.some((r) => r.type !== 'river' && !reach.has(r.id))) return false;
       break;
     }
   }
   if (!house.exits.every((ex) => ex.needs.every((k) => have.has(k)))) return false;
   if (house.secret && !house.secret.needs.every((k) => have.has(k))) return false;
+  if (house.raft && !house.exits.filter((ex) => ex.route === 'raft').every((ex) => ex.needs.every((k) => have.has(k)))) return false;
+  if (house.v12 && !have.has('safe_note')) return false;
+  if (house.v12 && !have.has('sewer_key')) return false;
   if (house.well && !have.has('crank')) return false;
   if (house.yard && !have.has('shed_key')) return false;
   if (house.full && !have.has('depot_key')) return false;
   return true;
 }
 
-export function generateHouse(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, full = true): House {
+export function generateHouse(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, full = true, v12 = false): House {
   for (let attempt = 0; attempt < 600; attempt++) {
-    const h = tryGen(seed, diff, size, floor2, full, attempt);
+    const h = tryGen(seed, diff, size, floor2, full, v12, attempt);
     if (h) return h;
   }
   throw new Error('Не удалось построить дом');
