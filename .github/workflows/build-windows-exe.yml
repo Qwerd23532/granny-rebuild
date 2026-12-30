@@ -26,7 +26,10 @@ jobs:
         run: npm ci
 
       - name: Install desktop packaging tools
-        run: npm install --no-save --package-lock=false electron@35.7.5 electron-builder@26.0.12
+        run: npm install --no-save --package-lock=false electron@35.7.5 electron-builder@26.0.12 sharp@0.33.5 png-to-ico@2.0.1
+
+      - name: Prepare Windows icon
+        run: node scripts/prepare-icon.mjs
 
       - name: Build game
         run: npm run build
