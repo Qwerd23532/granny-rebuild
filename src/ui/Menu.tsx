@@ -44,7 +44,7 @@ export function SettingsFields({ settings, onChange, inGame = false }: { setting
         <fieldset>
           <legend className="mb-1.5 text-xs font-bold uppercase tracking-wider text-ink-soft">Версия игры</legend>
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Версия игры">
-            {([['1.0', 'Классика: дом и подвал'], ['1.1', 'Двор, сарай, чердак, темница, станция'], ['1.2', 'Собака, новые тайники; на Кошмаре бабка пролезает через люки']] as const).map(([v, desc]) => {
+            {([['1.0', 'Классика: дом и подвал'], ['1.1', 'Двор, сарай, чердак, темница, станция'], ['1.2', 'Собака, новые тайники; на Кошмаре бабуля пролезает через люки']] as const).map(([v, desc]) => {
               const on = settings.version === v;
               return (
                 <button key={v} type="button" role="radio" aria-checked={on} onClick={() => onChange({ ...settings, version: v })}
@@ -158,7 +158,7 @@ export default function Menu({ settings, onChange, onPlay }: Props) {
                   })}
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Версия дома">
-                  {([['1.0', 'Старая версия: только дом и подвал'], ['1.1', 'Двор, сарай, чердак, темница и тайники'], ['1.2', 'Собака, новые тайники; на Экстриме бабка лезет в люки']] as const).map(([v, desc]) => {
+                  {([['1.0', 'Старая версия: только дом и подвал'], ['1.1', 'Двор, сарай, чердак, темница и тайники'], ['1.2', 'Собака, новые тайники; на Кошмаре бабуля пролезает через люки']] as const).map(([v, desc]) => {
                     const on = settings.version === v;
                     return (
                       <button key={v} type="button" role="radio" aria-checked={on} onClick={() => onChange({ ...settings, version: v })} className={seg(on)}>
