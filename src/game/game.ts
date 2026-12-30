@@ -533,22 +533,39 @@ export class Game {
 
   private updateDog(dt: number) {
     const dog = this.dogActor;
-    if (!dog || this.settings.version !== '1.2' || this.phase !== 'playing') return;
+    const yard = this.house.yard;
+    if (!dog || !yard || this.settings.version !== '1.2' || this.phase !== 'playing') return;
     this.dogClock += dt;
     const p = this.player;
+    const minX = yard.x0 * CS + 0.45, maxX = (yard.x0 + yard.w) * CS - 0.45;
+    const minZ = yard.z0 * CS + 0.45, maxZ = (yard.z0 + yard.h) * CS - 0.45;
+    const inYard = (x: number, z: number) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+    // Собака не покидает открытый двор и не преследует игрока внутри дома.
+    dog.position.x = Math.max(minX, Math.min(maxX, dog.position.x));
+    dog.position.z = Math.max(minZ, Math.min(maxZ, dog.position.z));
     if (this.dogDistraction) {
       this.dogDistraction.t -= dt;
-      if (this.dogDistraction.t <= 0) this.dogDistraction = null;
+      if (this.dogDistraction.t <= 0 || !inYard(this.dogDistraction.x, this.dogDistraction.z)) this.dogDistraction = null;
     }
-    const target = this.dogDistraction ? this.dogDistraction : (this.level === this.dogLevel ? { x: p.x, z: p.z } : null);
+    const playerOutside = this.level === this.dogLevel && inYard(p.x, p.z) && !p.hidden;
+    const target = this.dogDistraction ?? (playerOutside ? { x: p.x, z: p.z } : null);
     if (!target) return;
     const dx = target.x - dog.position.x, dz = target.z - dog.position.z;
     const dist = Math.hypot(dx, dz);
+    if (playerOutside && !this.dogDistraction && dist < 0.82) {
+      this.phase = 'caught';
+      this.catchLine = 'Собака догнала тебя!';
+      this.sub = this.catchLine;
+      this.sound.mode = 'off';
+      this.sound.scare();
+      this.emit();
+      return;
+    }
     if (dist > 0.18) {
       const speed = this.dogDistraction ? 2.8 : 2.15;
       const step = Math.min(dist, speed * dt);
-      dog.position.x += dx / dist * step;
-      dog.position.z += dz / dist * step;
+      dog.position.x = Math.max(minX, Math.min(maxX, dog.position.x + dx / dist * step));
+      dog.position.z = Math.max(minZ, Math.min(maxZ, dog.position.z + dz / dist * step));
       dog.rotation.y = Math.atan2(-dx, -dz);
       const legs = dog.userData.legMeshes as THREE.Object3D[] | undefined;
       legs?.forEach((leg, i) => { leg.rotation.x = Math.sin(this.dogClock * 13 + i * Math.PI) * 0.48; });
