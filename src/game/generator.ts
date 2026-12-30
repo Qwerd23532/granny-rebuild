@@ -168,6 +168,7 @@ export interface House {
   shedRoom: number;
   well: { x: number; z: number; room: number; furn: number; itemId: number } | null;
   secret: SecretDef | null;
+  puzzle: { code: string; safeRoom: number; safeX: number; safeZ: number; noteRoom: number; noteX: number; noteY: number; noteZ: number } | null;
   fridge: { furn: number; edge: string; tx: number; tz: number; minSlide: number; maxSlide: number } | null;
 }
 
@@ -1429,6 +1430,9 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
   if (Math.hypot(dx, dz) < 0.3) { const f = edgeFrame(se); dx = sx - f.x; dz = sz - f.z; }
   const startCell = scell[1] * W + scell[0];
 
+  const notePool = spots.filter((s) => !s.used);
+  const noteSpot = notePool.length ? rng.pick(notePool) : null;
+  const safeCode = String(rng.int(1000, 9999));
   const house: House = {
     seed, full, w: W, h: H, levels, rooms, cellRoom, cellLevel, edges, furniture, items, decor, links, linkAt, exits, blocked,
     creaky: new Uint8Array(W * H),
@@ -1439,6 +1443,7 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
     shedRoom: full ? shed!.id : -1,
     well: full && wellFurn ? { x: wellX, z: wellZ, room: yardMain!.id, furn: wellFurn.id, itemId: items.find((it) => it.well)!.id } : null,
     secret: full ? { needs: ['coal', 'loco_key', 'regulator'], room: platform!.id, level: stationLv!.id, x: locoX, z: locoZ, furn: locoF!.id, gateEdge: [...edges.values()].find((e) => e.type === 'railgate')!, nx: 1, nz: 0 } : null,
+    puzzle: full && treasuryRoom && noteSpot ? { code: safeCode, safeRoom: treasuryRoom.id, safeX: (treasuryRoom.x + treasuryRoom.w / 2) * CS, safeZ: (treasuryRoom.y + treasuryRoom.h / 2) * CS, noteRoom: noteSpot.room, noteX: noteSpot.x, noteY: noteSpot.y, noteZ: noteSpot.z } : null,
     fridge: full && fridgeFurn && vaultEdge && fridgeInfo ? { furn: fridgeFurn.id, edge: vaultEdge.key, ...fridgeInfo } : null,
   };
 
