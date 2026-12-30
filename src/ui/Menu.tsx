@@ -57,6 +57,28 @@ export function SettingsFields({ settings, onChange, inGame = false }: { setting
           </div>
         </fieldset>
       )}
+      <fieldset className="grid gap-2">
+        <legend className="text-xs font-bold uppercase tracking-wider text-ink-soft">Назначение клавиш</legend>
+        <p className="text-xs text-ink-soft">Нажми на кнопку ниже, затем нажми новую клавишу на клавиатуре.</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {([
+            ['forward', 'Вперёд'], ['backward', 'Назад'], ['left', 'Влево'], ['right', 'Вправо'],
+            ['sprint', 'Бежать'], ['crouch', 'Присесть'], ['interact', 'Взаимодействие'],
+            ['use', 'Использовать предмет'], ['flashlight', 'Фонарик'], ['map', 'Карта'], ['pause', 'Пауза'],
+          ] as const).map(([key, label]) => (
+            <button key={key} type="button"
+              onKeyDown={(e) => {
+                e.preventDefault();
+                if (e.code === 'Tab') return;
+                onChange({ ...settings, controls: { ...settings.controls, [key]: e.code } });
+              }}
+              className="flex min-h-[42px] items-center justify-between gap-2 rounded-lg border-2 border-ink/30 bg-white/70 px-2.5 py-2 text-left text-xs font-bold hover:bg-linen-dark focus-visible:bg-sun">
+              <span>{label}</span>
+              <kbd className="rounded border border-ink/30 bg-linen px-1.5 py-1 text-[10px]">{settings.controls[key].replace('Key', '').replace('Digit', '')}</kbd>
+            </button>
+          ))}
+        </div>
+      </fieldset>
       <label className="grid gap-1 text-sm font-medium">
         <span className="flex justify-between"><span>Чувствительность мыши</span><span className="tabular-nums text-ink-soft">{settings.sens.toFixed(1)}×</span></span>
         <input className="range" type="range" min={0.3} max={2.5} step={0.1} value={settings.sens}
