@@ -558,6 +558,14 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
     if (connected.size < local.length) return null;
   }
 
+  // Сокровищница темницы скрыта за подвижной стеной.
+  const treasuryRoom = rooms.find((q) => q.name === 'Запечатанная сокровищница');
+  if (treasuryRoom) {
+    treasuryRoom.secret = true;
+    const gate = edges.get(treasuryRoom.parentEdge);
+    if (gate) { gate.type = 'shelf'; gate.side = gate.a === treasuryRoom.parent ? -1 : 1; }
+  }
+
   // --- станция: двери, широкие арки на перрон, ворота тоннеля ---
   if (full) {
     const S = stationLv!.ox;
@@ -1145,6 +1153,16 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
         mkFurn(centerType, (x + 0.5) * CS, (z + 0.5) * CS, rng.int(0, 1), rm.id);
         blocked[z * W + x] = 1;
       }
+    }
+  }
+
+  // В сокровищнице всегда есть запертый сундук с редкой находкой.
+  if (treasuryRoom) {
+    const safeSlots = slotsOfRoom(treasuryRoom, true);
+    if (safeSlots.length) {
+      const p = safeSlots[0];
+      const safeChest = place('chest', p.x, p.z, p.d, treasuryRoom.id, false);
+      safeChest.locked = true;
     }
   }
 
