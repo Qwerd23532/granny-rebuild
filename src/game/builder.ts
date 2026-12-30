@@ -1071,7 +1071,7 @@ export function buildHouse(house: House, easy: boolean): Built {
       B.quad('glow', 0xffffff, [-0.2, 1.3, 0.036, -0.12, 1.3, 0.036, 0.02, 1.85, 0.036, -0.06, 1.85, 0.036], [0, 0, 1, 0, 1, 1, 0, 1], M);
     } else if (d.kind === 'torch') {
       const hold = new THREE.Group();
-      hold.position.set(d.x, 0, d.z);
+      hold.position.set(d.x, d.link !== undefined ? -0.28 : 0, d.z);
       hold.rotation.y = (d.rot * Math.PI) / 2;
       group(hold, (b) => {
         // Кованый настенный кронштейн и обмотанная смолёная рукоять.
@@ -1093,6 +1093,10 @@ export function buildHouse(house: House, easy: boolean): Built {
         torchLights.push(pl);
       }
       roomDyn[d.room].add(hold);
+      if (d.link !== undefined) {
+        const leverPick = addPick(hold, new THREE.BoxGeometry(0.42, 0.62, 0.42), { kind: 'torch', ref: d });
+        leverPick.position.set(0, 1.72, 0.02);
+      }
     } else if (d.kind === 'lamp' && d.variant === 3) {
       B.cyl('flat', C.DARK, 0, WH - 0.15, 0, 0.006, 0.006, 0.3, M, 5, false);
       B.cyl('flat', C.DARK, 0, WH - 0.32, 0, 0.03, 0.03, 0.06, M, 8, false);
