@@ -206,8 +206,8 @@ export default function Menu({ settings, onChange, onPlay }: Props) {
       <div className="scroll-soft relative z-10 h-full overflow-y-auto">
         <main className="flex min-h-full w-full max-w-[680px] flex-col justify-center gap-4 px-5 py-5 sm:px-10">
           <header>
-            <p className="mb-1 text-xs font-bold uppercase tracking-[0.22em] text-ink-soft">солнечный хоррор · пародия на Granny</p>
-            <h1 className="title-jam text-[clamp(3.4rem,11vw,7rem)]">БАБУЛЯ</h1>
+            <p className="mb-1 text-xs font-bold uppercase tracking-[0.22em] text-ink-soft">Granny Rebuild</p>
+            <h1 className="title-jam text-[clamp(3.4rem,11vw,7rem)]">GRANNY REBUILD</h1>
             <p className="mt-1 font-hand text-[clamp(1.3rem,3vw,1.8rem)] leading-tight text-ink">Никто не уйдёт голодным.</p>
           </header>
 
