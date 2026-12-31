@@ -227,44 +227,19 @@ function TouchControls({ game, settings }: { game: Game; settings: Settings }) {
   const lookP = useRef<{ id: number; x: number; y: number } | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const layout = settings.touchLayout;
-  const stop = () => { stick.current = null; game.setMove(0, 0); game.setRun(false); setKnob({ x: 0, y: 0 }); };
-  const buttonStyle = (item: typeof layout.leftClick) => ({
-    position: 'absolute' as const, left: item.x + '%', top: item.y + '%',
-    width: item.size, height: item.size, opacity: item.opacity,
-    touchAction: 'none' as const,
-  });
+  const stop = () => { stick.current = null; game.setMove(0, 0); setKnob({ x: 0, y: 0 }); };
+  const buttonStyle = (item: typeof layout.leftClick) => ({ position: 'absolute' as const, left: item.x + '%', top: item.y + '%', width: item.size, height: item.size, opacity: item.opacity, touchAction: 'none' as const });
   const buttonClass = 'pointer-events-auto grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-ink bg-linen text-xs font-black text-ink shadow-[2px_2px_0_#3a1e24] active:bg-sun select-none';
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 select-none">
-      <div className="pointer-events-auto absolute bottom-0 right-0 top-0 w-1/2 touch-none"
-        onPointerDown={(e) => { lookP.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; }}
-        onPointerMove={(e) => {
-          const l = lookP.current;
-          if (!l || l.id !== e.pointerId) return;
-          game.look((e.clientX - l.x) * 2.4, (e.clientY - l.y) * 2.4);
-          l.x = e.clientX; l.y = e.clientY;
-        }}
-        onPointerUp={() => { lookP.current = null; }} onPointerCancel={() => { lookP.current = null; }} />
-      <div className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-2 border-ink/70 bg-linen/40"
-        style={{ left: layout.joystick.x + '%', top: layout.joystick.y + '%', width: layout.joystick.size, height: layout.joystick.size, opacity: layout.joystick.opacity, touchAction: 'none' }}
-        onPointerDown={(e) => { const r = e.currentTarget.getBoundingClientRect(); stick.current = { id: e.pointerId, x: r.left + r.width / 2, y: r.top + r.height / 2 }; e.currentTarget.setPointerCapture(e.pointerId); }}
-        onPointerMove={(e) => {
-          const p = stick.current;
-          if (!p || p.id !== e.pointerId) return;
-          let dx = (e.clientX - p.x) / (layout.joystick.size * 0.34), dy = (e.clientY - p.y) / (layout.joystick.size * 0.34);
-          const length = Math.hypot(dx, dy);
-          if (length > 1) { dx /= length; dy /= length; }
-          game.setMove(dx, dy);
-          game.setRun(length > 1.35);
-          setKnob({ x: dx * layout.joystick.size * 0.28, y: dy * layout.joystick.size * 0.28 });
-        }}
-        onPointerUp={stop} onPointerCancel={stop}>
-        <div className="absolute left-1/2 top-1/2 size-[36%] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-jam/90"
-          style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }} />
+    <div className="pointer-events-none absolute inset-0 z-0 select-none">
+      <div className="pointer-events-auto absolute right-0 top-0 h-[68%] w-[55%] touch-none" onPointerDown={(e) => { lookP.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={(e) => { const l = lookP.current; if (!l || l.id !== e.pointerId) return; game.look((e.clientX - l.x) * 2, (e.clientY - l.y) * 2); l.x = e.clientX; l.y = e.clientY; }} onPointerUp={() => { lookP.current = null; }} onPointerCancel={() => { lookP.current = null; }} />
+      <div className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-[3px] border-white/60 bg-slate-900/25 shadow-[inset_0_0_18px_rgba(0,0,0,.25)]" style={{ left: layout.joystick.x + '%', top: layout.joystick.y + '%', width: layout.joystick.size, height: layout.joystick.size, opacity: layout.joystick.opacity, touchAction: 'none' }} onPointerDown={(e) => { const r = e.currentTarget.getBoundingClientRect(); stick.current = { id: e.pointerId, x: r.left + r.width / 2, y: r.top + r.height / 2 }; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={(e) => { const p = stick.current; if (!p || p.id !== e.pointerId) return; const radius = layout.joystick.size * .34; let dx = (e.clientX - p.x) / radius, dy = (e.clientY - p.y) / radius; const len = Math.hypot(dx, dy); if (len > 1) { dx /= len; dy /= len; } if (len < .12) { dx = 0; dy = 0; } game.setMove(dx, dy); setKnob({ x: dx * radius, y: dy * radius }); }} onPointerUp={stop} onPointerCancel={stop}>
+        <div className="absolute left-1/2 top-1/2 size-[38%] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/80 bg-jam shadow-md" style={{ transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }} />
       </div>
       <button type="button" className={buttonClass} style={buttonStyle(layout.leftClick)} onPointerDown={(e) => { e.stopPropagation(); game.interact(); }} aria-label="Левая кнопка мыши">ЛКМ</button>
       <button type="button" className={buttonClass} style={buttonStyle(layout.rightClick)} onPointerDown={(e) => { e.stopPropagation(); game.useSelected(); }} aria-label="Правая кнопка мыши">ПКМ</button>
       <button type="button" className={buttonClass} style={buttonStyle(layout.crouch)} onPointerDown={(e) => { e.stopPropagation(); game.toggleCrouch(); }} aria-label="Присесть">Сесть</button>
+      <button type="button" className={buttonClass} style={buttonStyle(layout.run)} onPointerDown={(e) => { e.stopPropagation(); game.setRun(true); }} onPointerUp={() => game.setRun(false)} onPointerCancel={() => game.setRun(false)} onPointerLeave={() => game.setRun(false)} aria-label="Бег">Бег</button>
       <button type="button" className="pointer-events-auto absolute right-4 top-4 grid size-11 place-items-center rounded-full border-2 border-ink bg-linen/85 font-bold text-ink shadow" onClick={() => game.pause()} aria-label="Пауза">Ⅱ</button>
       <button type="button" className="pointer-events-auto absolute right-4 top-16 grid size-11 place-items-center rounded-full border-2 border-ink bg-linen/85 text-[10px] font-bold text-ink shadow" onClick={() => game.toggleFlash()} aria-label="Фонарик">Свет</button>
     </div>
@@ -402,7 +377,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
           {(playing || ph === 'paused') && (
             <div className={`pointer-events-none absolute inset-0 z-10 ${ph === 'paused' ? 'opacity-30' : ''}`}>
               {/* день, этаж и комната */}
-              <div className="absolute left-3 top-3 grid justify-items-start gap-1.5 sm:left-4 sm:top-4">
+              <div className={`absolute left-3 top-3 grid justify-items-start gap-1.5 sm:left-4 sm:top-4 ${touch ? "hidden" : ""}`}>
                 <div className="sticker flex items-center gap-2 px-3 py-1.5 text-ink">
                   {hud.granny ? (
                     <>
@@ -448,7 +423,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
                   )}
                 </div>
               )}
-              {!hud.granny && dogBadge && hud.dogState !== 'patrol' && (
+              {!touch && !hud.granny && dogBadge && hud.dogState !== 'patrol' && (
                 <div className="absolute left-1/2 top-12 -translate-x-1/2">
                   <div className={`flex items-center gap-1.5 rounded-full border-2 border-ink px-3 py-0.5 text-xs font-bold shadow-[2px_2px_0_#3a1e24] ${
                     hud.dogState === 'eating' ? 'bg-grass text-linen' : 'bg-sun text-ink'
@@ -462,7 +437,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
               )}
 
               {/* пути побега и карта */}
-              <div className="absolute right-3 top-3 grid max-w-[54vw] justify-items-end gap-2 sm:right-4 sm:top-4">
+              <div className={`absolute right-3 top-3 grid max-w-[54vw] justify-items-end gap-2 sm:right-4 sm:top-4 ${touch ? "hidden" : ""}`}>
                 {settings.routesHud && (
                   <div className="sticker px-2.5 py-2 text-ink">
                     <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-soft">Пути побега — любой</div>
@@ -484,7 +459,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
                         : 'size-1.5 border-ink bg-linen'
                 }`} />
               )}
-              {playing && hud.prompt && !hud.trapCaught && (
+              {playing && !touch && hud.prompt && !hud.trapCaught && (
                 <div className="absolute left-1/2 top-[calc(50%+34px)] flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border-2 border-ink bg-linen/95 px-3 py-1 text-center text-sm font-bold text-ink shadow-[2px_2px_0_#3a1e24]">
                   {hud.canUse && !touch && <kbd className="rounded border-2 border-ink bg-white px-1.5 text-xs">E</kbd>}
                   {hud.prompt}
@@ -509,15 +484,15 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
 
               {/* низ: реплики, сообщения, выносливость, инвентарь */}
               <div className="absolute inset-x-0 bottom-3 grid justify-items-center gap-2 px-3 sm:bottom-4">
-                {hud.sub && playing && !hud.trapCaught && (
+                {!touch && hud.sub && playing && !hud.trapCaught && (
                   <div className="toast max-w-[min(92vw,640px)] rounded-xl border-2 border-ink bg-jam px-4 py-1.5 text-center font-hand text-[1.35rem] leading-tight text-linen shadow-[3px_3px_0_#3a1e24]">
                     <span className="mr-1.5 text-sm font-bold uppercase tracking-wider opacity-80" style={{ fontFamily: 'var(--font-sans)' }}>Бабуля:</span>«{hud.sub}»
                   </div>
                 )}
-                {hud.msg && playing && !hud.trapCaught && (
+                {!touch && hud.msg && playing && !hud.trapCaught && (
                   <div key={hud.msgId} className="toast max-w-[min(92vw,600px)] rounded-xl border-2 border-ink bg-linen/95 px-3.5 py-1.5 text-center text-sm font-bold text-ink shadow-[2px_2px_0_#3a1e24]">{hud.msg}</div>
                 )}
-                <div className="flex items-center gap-3">
+                <div className={`flex items-center gap-3 ${touch ? "hidden" : ""}`}>
                   <div className="flex items-center gap-1.5" title="Шум">
                     <span className="hud-text text-[10px] font-bold uppercase tracking-wider">шум</span>
                     <span className="flex items-end gap-0.5">
@@ -531,7 +506,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
                   </div>
                   <span className="hud-text text-[10px] font-bold uppercase tracking-wider">бег</span>
                 </div>
-                <div className={`sticker flex min-h-[52px] min-w-[220px] max-w-[94vw] flex-wrap items-center justify-center gap-1.5 px-2 py-1.5 text-ink ${touch ? 'max-sm:mb-44' : ''}`}>
+                <div className={`sticker flex relative z-30 min-h-[52px] min-w-[220px] max-w-[94vw] flex-wrap items-center justify-center gap-1.5 px-2 py-1.5 text-ink ${touch ? 'max-sm:mb-44' : ''}`}>
                   {hud.inv.length === 0 && <span className="px-3 text-xs font-medium text-ink-soft">Карманы пусты — 1–9 и колесо выбирают слот</span>}
                   {hud.inv.map((it, i) => (
                     <button key={it.kind} type="button" className={`pointer-events-auto relative grid size-10 place-items-center rounded-lg border-2 text-ink ${i === hud.sel ? 'border-jam bg-sun shadow-[0_0_0_2px_#fbf3e0]' : 'border-ink/25 bg-white/70'} ${it.kind === 'crossbow' && hud.reload > 0 ? 'opacity-60' : ''}`} title={ITEM_INFO[it.kind].name} onClick={() => game.selectSlot(i)}>
