@@ -1,0 +1,21 @@
+name: Build Granny Rebuild 3
+on:
+  push:
+    branches: [granny-rebuild-3]
+    paths:
+      - "granny-rebuild-3/**"
+      - ".github/workflows/build-granny3.yml"
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: granny-rebuild-3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
