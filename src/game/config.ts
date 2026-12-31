@@ -190,6 +190,7 @@ export interface TouchLayout {
   leftClick: TouchControlLayout;
   rightClick: TouchControlLayout;
   crouch: TouchControlLayout;
+  run: TouchControlLayout;
 }
 
 export const DEFAULT_TOUCH_LAYOUT: TouchLayout = {
@@ -197,6 +198,7 @@ export const DEFAULT_TOUCH_LAYOUT: TouchLayout = {
   leftClick: { x: 79, y: 75, size: 62, opacity: 0.88 },
   rightClick: { x: 88, y: 59, size: 62, opacity: 0.88 },
   crouch: { x: 70, y: 59, size: 62, opacity: 0.88 },
+  run: { x: 70, y: 77, size: 62, opacity: 0.88 },
 };
 
 export interface Settings {
