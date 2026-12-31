@@ -139,23 +139,46 @@ function ControlsModal({ settings, onChange, onClose }: { settings: Settings; on
 
 function MobileControlsEditor({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }) {
   const [open, setOpen] = useState(false);
-  const items = [['joystick', 'Джойстик'], ['leftClick', 'ЛКМ'], ['rightClick', 'ПКМ'], ['crouch', 'Присесть']] as const;
+  const [dragging, setDragging] = useState<keyof typeof settings.touchLayout | null>(null);
+  const items = [['joystick', 'Джойстик'], ['leftClick', 'ЛКМ'], ['rightClick', 'ПКМ'], ['crouch', 'Присесть'], ['run', 'Бег']] as const;
   const update = (key: typeof items[number][0], field: 'x' | 'y' | 'size' | 'opacity', value: number) => {
     onChange({ ...settings, touchLayout: { ...settings.touchLayout, [key]: { ...settings.touchLayout[key], [field]: value } } });
   };
+  const move = (key: typeof items[number][0], e: React.PointerEvent<HTMLButtonElement>) => {
+    const parent = e.currentTarget.parentElement;
+    if (!parent) return;
+    const r = parent.getBoundingClientRect();
+    const item = settings.touchLayout[key];
+    const x = Math.max(3, Math.min(97, ((e.clientX - r.left) / r.width) * 100));
+    const y = Math.max(5, Math.min(95, ((e.clientY - r.top) / r.height) * 100));
+    onChange({ ...settings, touchLayout: { ...settings.touchLayout, [key]: { ...item, x, y } } });
+  };
   return <div className="grid gap-2 rounded-xl border-2 border-ink/25 bg-white/50 p-3">
     <button type="button" className="btn !min-h-[42px]" onClick={() => setOpen(v => !v)} aria-expanded={open}>
-      {open ? 'Скрыть настройку кнопок' : 'Расположение и вид кнопок'}
+      {open ? 'Скрыть настройку кнопок' : 'Настроить кнопки перетаскиванием'}
     </button>
     {open && <>
-      <p className="text-xs text-ink-soft">X — положение слева направо, Y — сверху вниз. Настройки сохраняются автоматически.</p>
+      <p className="text-xs text-ink-soft">Перетаскивай элементы на схеме, чтобы менять их положение. Ниже можно настроить размер и прозрачность.</p>
+      <div className="relative h-[260px] touch-none overflow-hidden rounded-xl border-2 border-ink/40 bg-[#29313b]">
+        {items.map(([key, label]) => {
+          const value = settings.touchLayout[key];
+          return <button key={key} type="button" aria-label={label}
+            onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setDragging(key); move(key, e); }}
+            onPointerMove={e => { if (dragging === key && e.buttons) move(key, e); }}
+            onPointerUp={() => { setDragging(null); }}
+            onPointerCancel={() => setDragging(null)}
+            className={`absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-[#e8d9bb] text-[10px] font-black text-[#33272a] shadow-lg ${dragging === key ? 'ring-4 ring-yellow-300' : ''}`}
+            style={{ left: value.x + '%', top: value.y + '%', width: Math.min(90, Math.max(38, value.size * .62)), height: Math.min(90, Math.max(38, value.size * .62)), opacity: value.opacity }}>
+            {label}
+          </button>;
+        })}
+        <span className="pointer-events-none absolute bottom-1 left-1 text-[9px] text-white/60">СХЕМА ЭКРАНА</span>
+      </div>
       {items.map(([key, label]) => {
         const value = settings.touchLayout[key];
         return <fieldset key={key} className="grid gap-1.5 rounded-lg border border-ink/20 bg-linen/70 p-2">
           <legend className="px-1 text-sm font-bold">{label}</legend>
           {([
-            ['x', 'Положение X', 0, 94, 1],
-            ['y', 'Положение Y', 0, 92, 1],
             ['size', 'Размер', 44, 190, 2],
             ['opacity', 'Прозрачность', 0.15, 1, 0.05],
           ] as const).map(([field, title, min, max, step]) => <label key={field} className="grid gap-0.5 text-xs">
