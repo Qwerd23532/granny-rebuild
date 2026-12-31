@@ -64,7 +64,8 @@ export class Game{
     const slab=new THREE.Mesh(new THREE.BoxGeometry(27,.22,15),this.mat(floorColor));slab.position.set(0,y-.12,0);slab.receiveShadow=true;this.scene.add(slab);
     const ceil=new THREE.Mesh(new THREE.BoxGeometry(27,.16,15),this.mat(isBasement?0x302d2b:0x504944));ceil.position.set(0,y+2.94,0);this.scene.add(ceil);
     // Внешний контур
-    this.wall(-13,0,.24,15,y,f);this.wall(13,0,.24,15,y,f);this.wall(0,-7.35,26,.24,y,f);this.wall(0,7.35,26,.24,y,f);
+    if(f===0){this.wall(-13,-3.8,.24,7.1,y,f);this.wall(-13,3.8,.24,7.1,y,f)}else this.wall(-13,0,.24,15,y,f);
+    this.wall(13,0,.24,15,y,f);this.wall(0,-7.35,26,.24,y,f);this.wall(0,7.35,26,.24,y,f);
     // Стены между коридором и квартирами: оставляем проёмы под двери.
     for(const side of [-1,1]){
       const z=side*1.48;
@@ -72,27 +73,28 @@ export class Game{
         this.wall(cx-2.8,z,2.55,.18,y,f);this.wall(cx+2.8,z,2.55,.18,y,f);
         const door=this.box(cx,y+1.08,z,1.28,2.16,.16,0x513a30,{solid:false});
         const lock=this.doorLock(f,cx,side);
-        this.addTarget(door,{type:'door',name:'Дверь квартиры',lock,opened:false,level:f});
-        this.colliders.push(new THREE.Box3().setFromObject(door));
+        const collider=new THREE.Box3().setFromObject(door);this.addTarget(door,{type:'door',name:'Дверь квартиры',lock,opened:false,level:f,collider});
+        this.colliders.push(collider);
       }
       this.wall(-4,side*4, .18,5.7,y,f);this.wall(4,side*4,.18,5.7,y,f);
     }
     // Лестничная площадка и переходы между этажами.
-    const stair=this.box(11.45,y+.15,0,2.2,.3,2.4,0x5a4a40,{solid:false});
+    const stair=this.box(11.45,y+1.0,0,1.25,2.0,1.1,0x665348,{solid:false});
     this.addTarget(stair,{type:'stairs',name:'Лестница',level:f});
+    if(f===0){const hatch=this.box(9.8,y+1.0,0,1.0,2.0,1.0,0x55514b,{solid:false});this.addTarget(hatch,{type:'basementStairs',name:'Лестница в подвал'});}
     const rail=this.box(11.45,y+.65,1.12,2.2,1.1,.08,0x66544a,{solid:false});
     if(isRoof){
       this.box(0,y+.04,0,4,.08,4,0x55514b,{solid:false});
-      const helipad=this.box(0,y+.18,0,5,.16,5,0x393d3c,{solid:false,target:{type:'exit',route:'helicopter',name:'Вертолёт'}});
-      this.addTarget(helipad,{type:'exit',route:'helicopter',name:'Вертолёт'});
-      this.box(0,y+.35,0,2.4,.4,.35,0x6b706c,{solid:false});
+      this.box(0,y+.18,0,5,.16,5,0x393d3c,{solid:false});
+      const heli=this.box(0,y+1.05,0,2.4,1.15,1.1,0x6b706c,{solid:false});
+      this.addTarget(heli,{type:'exit',route:'helicopter',name:'Вертолёт'});
     }else if(isBasement){
       const exit=this.box(0,y+.7,5.7,1.6,1.8,.18,0x3e4c48,{solid:false});
       this.addTarget(exit,{type:'exit',route:'basement',name:'Технический выход'});
       this.box(0,y+.12,0,5,.24,3,0x514e49,{solid:false});
     }
     if(f===0){
-      const front=this.box(-12.72,y+1.1,0, .18,2.2,1.35,0x553b32,{solid:false});
+      const front=this.box(-12.65,y+1.1,0, .18,2.2,1.35,0x553b32,{solid:false});
       this.addTarget(front,{type:'exit',route:'door',name:'Главная дверь'});
       this.colliders.push(new THREE.Box3().setFromObject(front));
     }
@@ -116,7 +118,7 @@ export class Game{
       const x=ROOM_X[i],z=side*3.85,y=this.floorY(f);
       this.box(x+1.5,y+.42,z,.9,.8,.55,0x604536,{solid:false});
       this.box(x+1.5,y+.86,z,.98,.08,.62,0x94704d,{solid:false});
-      this.addContainer(x-1.6,z,f,'Ящик комода',null);
+      this.addContainer(x-1.6,z,f,'Ящик комода',(f===0&&i===0&&side===1)?'flat_key':null);
       this.addContainer(x-.4,z+side*.8,f,'Шкаф',null,'wardrobe');
       // В некоторых квартирах есть спрятанная панель за книжным шкафом.
       if(f===2&&i===2&&side===1){
@@ -125,11 +127,11 @@ export class Game{
       }
     }
     // Начальная квартира: нужный ключ лежит в ящике.
-    this.addItem('flat_key',-9.2,4.1,0);
+    // Ключ от стартовой квартиры спрятан в ящике комода.
     // Основные ключи и предметы для исследования.
     const placements=[
-      ['screwdriver',0,-2.8,-3.7],['blue_key',1,1.2,-4.2],['red_key',3,-9.3,4.1],
-      ['roof_key',4,9.1,-4.1],['basement_key',2,-9.2,-4.2],
+      ['screwdriver',0,-2.8,-3.7],['blue_key',0,1.2,-4.2],['red_key',1,-9.3,4.1],
+      ['roof_key',3,9.1,-4.1],['basement_key',0,-9.2,-4.2],
       ['front_key',1,-1.2,4.1],['fuse',2,1.1,4.2],['door_handle',3,1.1,-4.2],
       ['rotor_part',3,9.2,4.1],['radio_battery',4,-1.1,4.1],
       ['valve',-1,-3.2,1.2],['drain_key',-1,3.2,1.2],
@@ -156,7 +158,7 @@ export class Game{
     this.box(21,this.floorY(2)+1.4,0,.18,2.8,6,0x4d4640,{solid:false});
     const panel=this.box(18,this.floorY(2)+1.1,2.9,1.25,2.2,.15,0x5b4639,{solid:false});
     this.addTarget(panel,{type:'vent',name:'Скрытая стеновая панель',opened:false,secret:true});
-    this.addItem('spare_key',18,this.floorY(2)+0,0,true);
+    this.addItem('spare_key',18,1.5,2,true);
   }
   makeGranny(){
     const g=new THREE.Group();const mat=(c)=>this.mat(c);
@@ -167,7 +169,7 @@ export class Game{
     const scarf=new THREE.Mesh(new THREE.BoxGeometry(.36,.12,.35),mat(0x9c303c));scarf.position.set(0,1.19,.02);g.add(scarf);
     for(const x of [-.08,.08]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.025,8,8),mat(0x171313));eye.position.set(x,1.44,.2);g.add(eye)}
     for(const x of [-.2,.2]){const arm=new THREE.Mesh(new THREE.CylinderGeometry(.07,.08,.7,8),mat(0xd9b39a));arm.position.set(x,.85,.05);arm.rotation.z=x*1.8;g.add(arm)}
-    g.position.set(0,this.floorY(0),0);this.scene.add(g);this.granny.mesh=g;
+    g.position.set(0,this.floorY(0),0);g.visible=!!this.settings.granny;this.scene.add(g);this.granny.mesh=g;
   }
   makeHud(){
     const hud=document.createElement('div');hud.className='hud';hud.innerHTML=`
@@ -200,7 +202,7 @@ export class Game{
     if(d.type==='door'){
       if(d.opened){this.showMessage('Дверь уже открыта.');return}
       if(d.lock&&!this.has(d.lock)){this.showMessage('Заперто. Нужен предмет: '+(ITEM_NAMES[d.lock]||d.lock));return}
-      d.opened=true;o.visible=false;this.colliders=this.colliders.filter(b=>!b.equals(new THREE.Box3().setFromObject(o)));this.showMessage('Дверь открыта.');this.beep(420);return;
+      d.opened=true;o.visible=false;this.colliders=this.colliders.filter(b=>b!==d.collider);this.showMessage('Дверь открыта.');this.beep(420);return;
     }
     if(d.type==='container'){
       if(d.opened){this.showMessage('Внутри больше ничего нет.');return}
@@ -228,6 +230,7 @@ export class Game{
       const next=this.player.floor===5?4:this.player.floor===-1?0:this.player.floor+1;
       this.player.floor=next;this.player.x=11.2;this.player.z=0;this.showMessage('Ты поднялся: '+labelFloor(next));return;
     }
+    if(d.type==='basementStairs'){this.player.floor=-1;this.player.x=9.8;this.player.z=0;this.showMessage('Ты спустился в подвал.');return}
     if(d.type==='hide'){this.player.hidden=!this.player.hidden;this.showMessage(this.player.hidden?'Ты спрятался в шкафу. Нажми E ещё раз, чтобы выйти.':'Ты вышел из укрытия.');return}
     if(d.type==='exit'){this.tryEscape(d.route);return}
   }
