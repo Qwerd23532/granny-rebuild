@@ -451,7 +451,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
               {playing && !hud.hidden && (
                 <div className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 transition-all duration-100 ${
                   hud.prompt
-                    ? (hud.canUse ? 'size-5 border-jam bg-linen/60' : 'size-5 border-ink/70 bg-linen/40')
+                    ? (touch ? 'size-3.5 border-jam bg-jam/85 shadow-[0_0_8px_rgba(179,18,58,0.85)]' : hud.canUse ? 'size-5 border-jam bg-linen/60' : 'size-5 border-ink/70 bg-linen/40')
                     : hud.redAim
                       ? 'size-3.5 border-jam bg-jam/85 shadow-[0_0_8px_rgba(179,18,58,0.85)]'
                       : hud.hasBow
