@@ -158,7 +158,7 @@ export class Game{
     this.box(21,this.floorY(2)+1.4,0,.18,2.8,6,0x4d4640,{solid:false});
     const panel=this.box(18,this.floorY(2)+1.1,2.9,1.25,2.2,.15,0x5b4639,{solid:false});
     this.addTarget(panel,{type:'vent',name:'Скрытая стеновая панель',opened:false,secret:true});
-    this.addItem('spare_key',18,1.5,2,true);
+    this.addItem('spare_key',18,1.5,2,false);
   }
   makeGranny(){
     const g=new THREE.Group();const mat=(c)=>this.mat(c);
@@ -217,7 +217,7 @@ export class Game{
       d.opened=true;o.rotation.y=.7;this.addItem('spare_key',8.2,5.5,2);this.showMessage('Сейф открыт. Внутри запасной ключ.');return;
     }
     if(d.type==='vent'){
-      if(!d.opened){if(!this.has('screwdriver')){this.showMessage('Люк закреплён винтами. Нужна отвёртка.');return}d.opened=true;o.visible=false;this.showMessage('Винты откручены. Присядь и нажми E, чтобы пролезть.');return}
+      if(!d.opened){if(!this.has('screwdriver')){this.showMessage('Люк закреплён винтами. Нужна отвёртка.');return}d.opened=true;o.material.color.setHex(0x282522);this.showMessage('Винты откручены. Присядь и нажми E, чтобы пролезть.');return}
       if(!this.player.crouch){this.showMessage('Слишком низко. Присядь клавишей C.');return}
       if(d.secret){this.player.x=18;this.player.z=1.5;this.player.floor=2}else{this.player.floor=d.level===1?2:4;this.player.x=0;this.player.z=5.1}
       this.showMessage('Ты пролез через узкий проход.');return;
@@ -268,7 +268,7 @@ export class Game{
     const speed=(this.player.crouch?1.25:fast?4.3:2.65)*dt;
     const len=Math.hypot(forward,side)||1,fx=Math.sin(this.player.yaw),fz=-Math.cos(this.player.yaw),rx=Math.cos(this.player.yaw),rz=Math.sin(this.player.yaw);
     const dx=(fx*forward+rx*side)/len*speed,dz=(fz*forward+rz*side)/len*speed;
-    const tryMove=(x,z)=>{const p=new THREE.Vector3(x,this.floorY(this.player.floor)+1,z);const bb=new THREE.Box3(new THREE.Vector3(x-.22,p.y-.8,z-.22),new THREE.Vector3(x+.22,p.y+.5,z+.22));if(x<-12.4||x>12.4||z<-6.8||z>6.8)return false;return !this.colliders.some(b=>b.intersectsBox(bb))};
+    const tryMove=(x,z)=>{const p=new THREE.Vector3(x,this.floorY(this.player.floor)+1,z);const bb=new THREE.Box3(new THREE.Vector3(x-.22,p.y-.8,z-.22),new THREE.Vector3(x+.22,p.y+.5,z+.22));const inSecret=this.player.floor===2&&x>=14.2&&x<=21.8&&z>=-2.8&&z<=2.8;if(!inSecret&&(x<-12.4||x>12.4||z<-6.8||z>6.8))return false;return !this.colliders.some(b=>b.intersectsBox(bb))};
     if(tryMove(this.player.x+dx,this.player.z))this.player.x+=dx;
     if(tryMove(this.player.x,this.player.z+dz))this.player.z+=dz;
   }
@@ -295,6 +295,7 @@ export class Game{
     else if(d.type==='door')t=d.lock&&!this.has(d.lock)?'Заперто: '+(ITEM_NAMES[d.lock]||'нужен ключ'):'E — открыть дверь';
     else if(d.type==='container')t='E — открыть '+d.name;
     else if(d.type==='stairs')t='E — перейти на другой этаж';
+    else if(d.type==='basementStairs')t='E — спуститься в подвал';
     else if(d.type==='vent')t=d.opened?'C + E — пролезть через люк':'E — открутить винты (нужна отвёртка)';
     else if(d.type==='exit')t='E — '+d.name+' (проверить предметы)';
     else if(d.type==='safe')t='E — открыть сейф';
