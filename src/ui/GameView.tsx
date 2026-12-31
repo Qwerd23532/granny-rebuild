@@ -239,7 +239,7 @@ function TouchControls({ game, settings }: { game: Game; settings: Settings }) {
       <button type="button" className={buttonClass} style={buttonStyle(layout.leftClick)} onPointerDown={(e) => { e.stopPropagation(); game.interact(); }} aria-label="Левая кнопка мыши">ЛКМ</button>
       <button type="button" className={buttonClass} style={buttonStyle(layout.rightClick)} onPointerDown={(e) => { e.stopPropagation(); game.useSelected(); }} aria-label="Правая кнопка мыши">ПКМ</button>
       <button type="button" className={buttonClass} style={buttonStyle(layout.crouch)} onPointerDown={(e) => { e.stopPropagation(); game.toggleCrouch(); }} aria-label="Присесть">Сесть</button>
-      <button type="button" className={buttonClass} style={buttonStyle(layout.run)} onPointerDown={(e) => { e.stopPropagation(); game.setRun(true); }} onPointerUp={() => game.setRun(false)} onPointerCancel={() => game.setRun(false)} onPointerLeave={() => game.setRun(false)} aria-label="Бег">Бег</button>
+      <button type="button" className={buttonClass} style={buttonStyle(layout.run)} onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); game.setRun(true); }} onPointerUp={() => game.setRun(false)} onPointerCancel={() => game.setRun(false)} onPointerLeave={() => game.setRun(false)} aria-label="Бег">Бег</button>
       <button type="button" className="pointer-events-auto absolute right-4 top-4 grid size-11 place-items-center rounded-full border-2 border-ink bg-linen/85 font-bold text-ink shadow" onClick={() => game.pause()} aria-label="Пауза">Ⅱ</button>
       <button type="button" className="pointer-events-auto absolute right-4 top-16 grid size-11 place-items-center rounded-full border-2 border-ink bg-linen/85 text-[10px] font-bold text-ink shadow" onClick={() => game.toggleFlash()} aria-label="Фонарик">Свет</button>
     </div>
@@ -507,7 +507,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
                   <span className="hud-text text-[10px] font-bold uppercase tracking-wider">бег</span>
                 </div>
                 <div className={`sticker flex relative z-30 min-h-[52px] min-w-[220px] max-w-[94vw] flex-wrap items-center justify-center gap-1.5 px-2 py-1.5 text-ink ${touch ? 'max-sm:mb-44' : ''}`}>
-                  {hud.inv.length === 0 && <span className="px-3 text-xs font-medium text-ink-soft">Карманы пусты — 1–9 и колесо выбирают слот</span>}
+                  {hud.inv.length === 0 && !touch && <span className="px-3 text-xs font-medium text-ink-soft">Карманы пусты — 1–9 и колесо выбирают слот</span>}
                   {hud.inv.map((it, i) => (
                     <button key={it.kind} type="button" className={`pointer-events-auto relative grid size-10 place-items-center rounded-lg border-2 text-ink ${i === hud.sel ? 'border-jam bg-sun shadow-[0_0_0_2px_#fbf3e0]' : 'border-ink/25 bg-white/70'} ${it.kind === 'crossbow' && hud.reload > 0 ? 'opacity-60' : ''}`} title={ITEM_INFO[it.kind].name} onClick={() => game.selectSlot(i)}>
                       <ItemIcon kind={it.kind} />
@@ -519,7 +519,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
                 {hud.inv.length > 0 && <div className="rounded-full border-2 border-ink bg-linen/90 px-3 py-0.5 text-xs font-bold text-ink">В руке: {ITEM_INFO[hud.inv[hud.sel]?.kind ?? hud.inv[0].kind].name} · {SHORT_USE[hud.inv[hud.sel]?.kind ?? hud.inv[0].kind] ?? 'ЛКМ — применить'}{hud.inv[hud.sel]?.kind === 'crossbow' ? ` (болтов: ${hud.bolts})` : ''}</div>}
                 {hud.trapCaught && (
                   <div className="grid w-[min(88vw,420px)] justify-items-center gap-1 rounded-xl border-2 border-ink bg-linen px-4 py-2 text-ink shadow-[3px_3px_0_#3a1e24]">
-                    <p className="text-center text-sm font-bold uppercase text-jam">Ты в капкане! Наведись на него и зажми ЛКМ</p>
+                    {!touch && <p className="text-center text-sm font-bold uppercase text-jam">Ты в капкане! Наведись на него и зажми ЛКМ</p>}
                     <div className="h-4 w-full overflow-hidden rounded-full border-2 border-ink bg-white">
                       <div className="h-full bg-grass transition-[width] duration-75" style={{ width: `${Math.min(100, hud.trapProgress * 100)}%` }} />
                     </div>
