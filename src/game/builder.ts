@@ -6,6 +6,7 @@ import { Physics, Collider } from './physics';
 import * as T from './textures';
 import { drawFurniture, drawBookshelf, buildMover, buildCar, buildWell, buildLoco, buildRaft, C } from './furniture';
 import { RNG } from './rng';
+import { drawSecretRoom, drawSecretDoor, drawSecretSwitch, paintWhite, buildLiftExit, buildTrapVisual, makeExtraItem } from './extraScenes';
 
 export interface DoorObj {
   edge: Edge;
@@ -16,6 +17,7 @@ export interface DoorObj {
   openAngle: number;
   fixed: boolean;
   boards?: THREE.Object3D;
+  cover?: THREE.Object3D;
   pivot2?: THREE.Object3D;
   angle2?: number;
   target2?: number;
@@ -81,6 +83,7 @@ export interface Built {
   secretTorch: { decorIdx: number; pivot: THREE.Object3D; edgeKey: string; lowered: boolean; t: number } | null;
   links: LinkObj[];
   torchLights: THREE.PointLight[];
+  trapVisuals: Map<number, { group: THREE.Group; moving?: THREE.Object3D; wire?: THREE.Object3D; cloud?: THREE.Object3D; board?: THREE.Object3D }>;
   screenTex: THREE.Texture;
   mats: Record<string, THREE.Material>;
   lights: { ambient: THREE.AmbientLight; hemi: THREE.HemisphereLight; sun: THREE.DirectionalLight };
@@ -107,6 +110,15 @@ const OPENING: Partial<Record<EdgeType, { w: number; h: number; sill: number; tr
   torchpass: { w: 1.05, h: 2.15, sill: 0, trim: null },
   brickpass: { w: 1.05, h: 2.15, sill: 0, trim: null },
   earth: { w: 1.2, h: 2.05, sill: 0, trim: 0x4a3220 },
+  roofexit: { w: 1.3, h: 1.05, sill: 0, trim: null },
+  statuepass: { w: 1.05, h: 2.15, sill: 0, trim: null },
+  fireplacepass: { w: 1.15, h: 2.15, sill: 0, trim: null },
+  cryptexit: { w: 1.25, h: 2.05, sill: 0, trim: 0x4a3f38 },
+  liftexit: { w: 1.6, h: 2.2, sill: 0, trim: 0x6b6f76 },
+  mirrorpass: { w: 1.05, h: 2.15, sill: 0, trim: null },
+  paintingpass: { w: 1.05, h: 2.15, sill: 0, trim: null },
+  leverpass: { w: 1.05, h: 2.15, sill: 0, trim: null },
+  sealpass: { w: 1.05, h: 2.15, sill: 0, trim: null },
 };
 
 const CURTAIN: Record<RoomType, number> = {
@@ -115,6 +127,14 @@ const CURTAIN: Record<RoomType, number> = {
   garage: 0x9aa3ab, bhall: 0x9aa3ab, cellar: 0x9aa3ab, boiler: 0x9aa3ab, workshop: 0x9aa3ab,
   attic: 0xd9b077, dungeon: 0x6a6d72, vault: 0xc2183f, doll: 0xf2a7c8, station: 0x9aa3ab, shed: 0xc9a66b, yard: 0xffffff,
   saferoom: 0xd9aa45, sewer: 0xa08a70, river: 0x8a8378,
+  // --- часть 2: бархатные шторы готического особняка ---
+  m_foyer: 0x5c121e, m_hunting: 0x243b22, m_ballroom: 0xc99a3a, m_gallery: 0x6b1424,
+  m_greenhouse: 0x2f4d35, m_library: 0x4a2a1c, m_dining: 0x7a1822, m_alchemy: 0x3d5c44,
+  m_clocktower: 0x8a6a32, m_crypt: 0x2b2e36, m_winevault: 0x422a22, m_armory: 0x4d5461,
+  m_observatory: 0xd4af37, m_mansard: 0x3a2c24, m_terrace: 0x444b59, m_chamber: 0x4a185c,
+  m_billiards: 0x1b4528, m_secret: 0x8a1224, m_catacombs: 0x2e2c2a, m_bedroom: 0x263c54,
+  m_corridor: 0x5c2b18, m_laundry: 0x3d4b52, m_roof: 0x444b59,
+  m_archive: 0x4d2f22, m_mirrorhall: 0x53778a, m_ice: 0x83d4df, m_lift: 0x8c6a37,
 };
 
 function makeMaterials(house: House, easy: boolean) {
@@ -141,6 +161,10 @@ function makeMaterials(house: House, easy: boolean) {
     floor_cobble: L({ map: T.cobbleFloor() }),
     floor_grass: L({ map: T.grassTile() }),
     floor_dirt: L({ map: T.dirtFloor() }),
+    floor_parquet: L({ map: T.parquetFloor() }),
+    floor_checker: L({ map: T.marbleCheckerFloor() }),
+    floor_slate: L({ map: T.slateFloor() }),
+    floor_carpetOrnate: L({ map: T.carpetOrnateFloor() }),
     clockface: L({ map: T.clockFaceTex() }),
     burlap: L({ map: T.burlapTex() }),
     sun: new THREE.MeshBasicMaterial({ map: T.sunPatchTex(), color: 0xfff0b0, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
@@ -174,6 +198,7 @@ function sparkTexture(): THREE.Texture {
 }
 
 export function makeItemMesh(kind: ItemKind, mats: Record<string, THREE.Material>): THREE.Group {
+  const extra = makeExtraItem(kind,mats); if (extra) return extra;
   const B = new Batch();
   const col = ITEM_INFO[kind].color;
   const metal = 0x9aa5ad, wood = 0x8a6a45;
@@ -328,6 +353,139 @@ export function makeItemMesh(kind: ItemKind, mats: Record<string, THREE.Material
     bx(0x6b747d, 0.23, 0.015, 0, 0.16, 0.012, 0.11);
     bx(0x555d66, 0.31, 0.015, 0, 0.05, 0.012, 0.06);
     scale = 1.3;
+  } else if (kind === 'plank') {
+    // длинная доска-мостик с гвоздями на концах
+    bx(0xb07a45, 0, 0.02, 0, 0.62, 0.032, 0.16);
+    bx(0x9a6535, 0, 0.039, 0, 0.62, 0.004, 0.03);
+    for (const sx of [-0.26, 0.26]) for (const sz of [-0.05, 0.05]) B.sph('flat', metal, sx, 0.04, sz, 0.012, null, 1, false);
+    scale = 1.45;
+  } else if (kind === 'rope_ladder') {
+    // свёрнутая верёвочная лестница: моток каната и перекладины
+    B.torus('flat', col, -0.08, 0.035, 0, 0.055, 0.02, null, Math.PI / 2);
+    B.torus('flat', col, 0.02, 0.035, 0.02, 0.055, 0.02, null, Math.PI / 2);
+    B.torus('flat', 0xb08a45, 0.11, 0.035, -0.02, 0.05, 0.02, null, Math.PI / 2);
+    for (let i = 0; i < 3; i++) bx(wood, -0.05 + i * 0.07, 0.02, -0.06 + i * 0.02, 0.03, 0.018, 0.16, i * 0.4);
+    scale = 1.5;
+  } else if (kind === 'winch_handle') {
+    // ручка лебёдки: квадратный вал, изогнутое плечо и деревянная рукоять
+    bx(0x6b747d, 0, 0.02, 0, 0.09, 0.03, 0.03);
+    B.cyl('flat', metal, 0.07, 0.02, 0.05, 0.014, 0.014, 0.12, null, 8, false, Math.PI / 2, 0);
+    B.cyl('wood', wood, 0.07, 0.032, 0.12, 0.02, 0.02, 0.13, null, 10, false, 0, Math.PI / 2);
+    B.sph('flat', col, 0.07, 0.032, 0.19, 0.024, null, 1, false);
+    scale = 1.6;
+  } else if (kind === 'lockpick') {
+    // тонкая отмычка с изогнутым концом и зигзагом
+    B.cyl('flat', col, -0.02, 0.014, 0, 0.006, 0.006, 0.24, null, 6, false, 0, Math.PI / 2);
+    bx(col, 0.11, 0.014, 0.012, 0.045, 0.01, 0.02, 0.5);
+    bx(col, 0.135, 0.014, 0.03, 0.03, 0.01, 0.016, -0.4);
+    bx(0x2f3a42, -0.15, 0.014, 0, 0.07, 0.016, 0.022);
+    scale = 1.8;
+  } else if (kind === 'smoke') {
+    // дымовая шашка: серая канистра с красной полосой и фитилём
+    B.cyl('flat', 0x8d9aa5, 0, 0.055, 0, 0.045, 0.045, 0.11, null, 12, false);
+    B.cyl('flat', 0x5a646e, 0, 0.115, 0, 0.042, 0.042, 0.014, null, 12, false);
+    bx(0xd63a2f, 0, 0.055, 0.046, 0.05, 0.035, 0.005);
+    B.cyl('flat', 0x3a2a1c, 0.02, 0.135, 0, 0.006, 0.004, 0.05, null, 6, false, 0.5, 0);
+    scale = 1.45;
+  } else if (kind === 'bronze_key') {
+    // бронзовый ключ от люка на крышу: круглое кольцо, вороток и фигурный бородок
+    B.torus('flat', col, -0.1, 0.02, 0, 0.045, 0.013, null, Math.PI / 2);
+    bx(col, 0.02, 0.02, 0, 0.17, 0.018, 0.02);
+    bx(col, 0.085, 0.02, 0.026, 0.022, 0.018, 0.045);
+    bx(col, 0.12, 0.02, 0.018, 0.018, 0.018, 0.032);
+    bx(0x8a5f1e, -0.03, 0.032, 0, 0.035, 0.01, 0.026);
+    B.torus('flat', 0xd7b35a, -0.16, 0.02, 0, 0.028, 0.007, null, Math.PI / 2);
+    scale = 1.9;
+  } else if (kind === 'bell') {
+    // старинный колокол: купол, юбка с каймой, язычок и ручка-кольцо
+    B.sph('flat', col, 0, 0.105, 0, 0.075, null, 0.95, false);
+    B.cyl('flat', col, 0, 0.075, 0, 0.055, 0.09, 0.09, null, 14, false);
+    B.torus('flat', 0x8a6a2c, 0, 0.035, 0, 0.087, 0.014, null, Math.PI / 2);
+    B.torus('flat', 0x8a6a2c, 0, 0.062, 0, 0.068, 0.009, null, Math.PI / 2);
+    B.sph('flat', 0x3d3338, 0, 0.022, 0, 0.026, null, 1, false);
+    B.torus('flat', 0x6b5a2c, 0, 0.19, 0, 0.032, 0.01, null);
+    bx(0xfff0b8, -0.035, 0.115, 0.045, 0.018, 0.05, 0.006, 0.4);
+    scale = 1.55;
+  } else if (kind === 'gem') {
+    // слеза графини: огранённый камень — широкий верх, сужающийся низ и блик
+    const top = new THREE.ConeGeometry(0.09, 0.075, 8);
+    top.translate(0, 0.115, 0);
+    B.add('glow', top, null, 0x63d7ee, false);
+    const bottom = new THREE.ConeGeometry(0.09, 0.17, 8);
+    bottom.rotateX(Math.PI);
+    bottom.translate(0, 0.005, 0);
+    B.add('glow', bottom, null, 0x2ea8c4, false);
+    B.sph('glow', 0xeafcff, -0.035, 0.11, 0.055, 0.02, null, 1, false);
+    B.torus('flat', 0xd4af37, 0, 0.155, 0, 0.035, 0.009, null);
+    scale = 1.7;
+  } else if (kind === 'oil') {
+    // флакон масла: зелёное стекло, узкое горлышко, пробка и этикетка с каплей
+    B.cyl('glass', 0x7fae5a, 0, 0.055, 0, 0.045, 0.052, 0.11, null, 12, false);
+    B.cyl('flat', 0xa8b04a, 0, 0.055, 0, 0.038, 0.044, 0.09, null, 12, false);
+    B.cyl('flat', 0x6d8a3a, 0, 0.125, 0, 0.016, 0.03, 0.04, null, 10, false);
+    B.cyl('wood', 0x8a6a45, 0, 0.155, 0, 0.02, 0.023, 0.03, null, 10, false);
+    bx(0xf3e3b8, 0, 0.055, 0.049, 0.055, 0.06, 0.005);
+    B.sph('flat', 0x6ab04c, 0, 0.062, 0.054, 0.014, null, 1.35, false);
+    scale = 1.55;
+  } else if (kind === 'pickaxe') {
+    // кирка: деревянное рубило и изогнутая стальная голова из сегментов дуги
+    B.cyl('wood', wood, -0.02, 0.02, 0, 0.016, 0.019, 0.46, null, 8, false, 0, Math.PI / 2);
+    bx(0x6b4a2f, -0.22, 0.02, 0, 0.045, 0.032, 0.032);
+    for (let i = 0; i < 6; i++) {
+      const a0 = -1.15 + i * 0.46, a1 = a0 + 0.46;
+      const p0 = new THREE.Vector3(0.08 + Math.sin(a0) * 0.24, 0.035, Math.cos(a0) * 0.24 - 0.1);
+      const p1 = new THREE.Vector3(0.08 + Math.sin(a1) * 0.24, 0.035, Math.cos(a1) * 0.24 - 0.1);
+      const mid = p0.clone().add(p1).multiplyScalar(0.5);
+      const dir = p1.clone().sub(p0);
+      const len = dir.length();
+      const seg = new THREE.CylinderGeometry(0.013, 0.013, len + 0.015, 7);
+      seg.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
+      seg.translate(mid.x, mid.y, mid.z);
+      B.add('flat', seg, null, i % 2 ? 0x7c8791 : 0x6b747d, false);
+    }
+    scale = 1.45;
+  } else if (kind === 'rope') {
+    // моток каната: плоские витки и свободный конец с узлом
+    for (let i = 0; i < 4; i++) B.torus('burlap', i % 2 ? 0xc9a45a : 0xa8823c, 0, 0.022 + i * 0.024, 0, 0.105 - i * 0.013, 0.016, null, Math.PI / 2);
+    B.cyl('burlap', 0xb8934e, 0.13, 0.03, 0.09, 0.012, 0.012, 0.2, null, 7, false, 0.5, Math.PI / 2.4);
+    B.sph('burlap', 0x8a6a3d, 0.2, 0.028, 0.16, 0.022, null, 0.8, false);
+    scale = 1.55;
+  } else if (kind === 'candle') {
+    // церковная свеча: воск с потёками, подсвечник и живое пламя
+    B.cyl('flat', 0x8a6a2c, 0, 0.014, 0, 0.075, 0.09, 0.028, null, 14, false);
+    B.cyl('flat', 0xf5e6c0, 0, 0.1, 0, 0.032, 0.038, 0.15, null, 12, false);
+    B.cyl('flat', 0xe8d3a0, 0, 0.18, 0, 0.026, 0.032, 0.025, null, 12, false);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      B.cyl('flat', 0xf5e6c0, Math.cos(a) * 0.032, 0.155, Math.sin(a) * 0.032, 0.007, 0.01, 0.05, null, 6, false);
+    }
+    B.cyl('flat', 0x3a2a1c, 0, 0.2, 0, 0.003, 0.003, 0.025, null, 5, false);
+    B.sph('glow', 0xff8a2a, 0, 0.245, 0, 0.018, null, 1.9, false);
+    B.sph('glow', 0xffe9a8, 0, 0.24, 0, 0.009, null, 1.7, false);
+    scale = 1.5;
+  } else if (kind === 'charm') {
+    // оберег графини: золотое кольцо с аметистом и цепочкой
+    B.torus('flat', 0xd4af37, 0, 0.09, 0, 0.062, 0.013, null);
+    B.torus('flat', 0xb89240, 0, 0.185, 0, 0.032, 0.007, null);
+    const stoneTop = new THREE.ConeGeometry(0.045, 0.04, 7);
+    stoneTop.translate(0, 0.055, 0);
+    B.add('glow', stoneTop, null, 0xa678f0, false);
+    const stoneBot = new THREE.ConeGeometry(0.045, 0.085, 7);
+    stoneBot.rotateX(Math.PI);
+    stoneBot.translate(0, 0.005, 0);
+    B.add('glow', stoneBot, null, 0x7b4fd0, false);
+    B.sph('glow', 0xf0e6ff, -0.015, 0.055, 0.03, 0.012, null, 1, false);
+    scale = 1.7;
+  } else if (kind === 'board') {
+    // длинная доска для провала в полу: толстая, на двух поперечных планках, с гвоздями
+    bx(0xc4935f, 0, 0.028, 0, 0.72, 0.04, 0.2);
+    bx(0xa87644, 0, 0.05, -0.055, 0.72, 0.006, 0.035);
+    bx(0xb98a58, 0, 0.05, 0.045, 0.72, 0.006, 0.03);
+    for (const px of [-0.24, 0.24]) {
+      bx(0x8a5f36, px, 0.052, 0, 0.045, 0.012, 0.21);
+      for (const pz of [-0.07, 0.07]) B.sph('flat', 0x4a5560, px, 0.06, pz, 0.012, null, 1, false);
+    }
+    scale = 1.35;
   } else {
     B.cyl('flat', 0xa3123a, 0, 0.06, 0, 0.05, 0.05, 0.12, null, 12, false);
     B.cyl('flat', 0xfff4e0, 0, 0.13, 0, 0.047, 0.057, 0.026, null, 12, false);
@@ -385,6 +543,7 @@ export function buildHouse(house: House, easy: boolean): Built {
   const fridgePassCols = new Map<string, Collider>();
   const gbeds = new Map<number, { plants: THREE.Object3D; dug: THREE.Object3D; pick: THREE.Mesh }>();
   const torchLights: THREE.PointLight[] = [];
+  const trapVisuals = new Map<number, { group: THREE.Group; moving?: THREE.Object3D; wire?: THREE.Object3D; cloud?: THREE.Object3D; board?: THREE.Object3D }>();
   let wellBuilt: Built['well'] = null;
   let locoBuilt: Built['loco'] = null;
   let raftBuilt: Built['raft'] = null;
@@ -415,6 +574,12 @@ export function buildHouse(house: House, easy: boolean): Built {
   };
   const raftDef = defOf('raft');
   if (raftDef) exits.raft = { def: raftDef, parts: {}, gate: null, light: null };
+  const roofDef = defOf('roof');
+  if (roofDef) exits.roof = { def: roofDef, parts: {}, gate: null, light: null };
+  const cryptDef = defOf('crypt');
+  if (cryptDef) exits.crypt = { def: cryptDef, parts: {}, gate: null, light: null };
+  const liftDef = defOf('lift');
+  if (liftDef) exits.lift = { def: liftDef, parts: {}, gate: null, light: null };
   const links: LinkObj[] = house.links.map((link) => ({ link, lid: null, cover: null, deployed: null, hole: null, lock: null, collider: null, pickFolded: null, pickDeployed: null }));
   const group = (parent: THREE.Object3D, fn: (b: Batch) => void) => {
     const b = new Batch();
@@ -453,6 +618,7 @@ export function buildHouse(house: House, easy: boolean): Built {
     }
     B.quad('floor_' + st.floor, 0xffffff, [x0, 0, z1, x1, 0, z1, x1, 0, z0, x0, 0, z0], [x0 / CS, z1 / CS, x1 / CS, z1 / CS, x1 / CS, z0 / CS, x0 / CS, z0 / CS]);
     if (rm.type === 'yard') continue; // во дворе открытое небо
+    if (rm.type === 'm_roof') continue; // открытая кровля: над головой небо, а не потолок
     if (rm.type === 'attic' || rm.type === 'shed' || rm.type === 'dungeon') {
       const darkT = rm.type === 'dungeon';
       B.quad(darkT ? 'flat' : 'floor_woodDark', darkT ? 0x383432 : 0xffffff, [x0, WH, z0, x1, WH, z0, x1, WH, z1, x0, WH, z1], [x0 / CS, z1 / CS, x1 / CS, z1 / CS, x1 / CS, z0 / CS, x0 / CS, z0 / CS]);
@@ -486,6 +652,13 @@ export function buildHouse(house: House, easy: boolean): Built {
     for (let k = 0; k < 3; k++) {
       const pz = z + 0.3 + rng.next() * 1.6, px = x + 0.2 + rng.next() * 0.6, len = 0.9 + rng.next() * 0.7;
       B.quad('creak', 0xffffff, [px, 0.006, pz + 0.19, px + len, 0.006, pz + 0.19, px + len, 0.006, pz, px, 0.006, pz], [0, 0, 1, 0, 1, 1, 0, 1]);
+    }
+  }
+
+  // Тематические секретные локации: архитектура и реквизит.
+  for (const rm of house.rooms) {
+    if (['m_archive','m_mirrorhall','m_ice','m_lift'].includes(rm.type) || (rm.type==='m_crypt' && rm.secret)) {
+      B=LB[rm.level]; B.tag='r'+rm.id; drawSecretRoom(B,rm,rng);
     }
   }
 
@@ -538,11 +711,12 @@ export function buildHouse(house: House, easy: boolean): Built {
         if (s > 0) B.quad(mat, 0xffffff, [xa, ya, z, xb, ya, z, xb, yb, z, xa, yb, z], [u0, v0, u1, v0, u1, v1, u0, v1], M);
         else B.quad(mat, 0xffffff, [xb, ya, z, xa, ya, z, xa, yb, z, xb, yb, z], [u1, v0, u0, v0, u0, v1, u1, v1], M);
       };
-      if (!op) rect(-half, half, 0, WH);
+      const topY = rm.type === 'm_roof' ? 1.05 : WH; // на кровле — низкий каменный парапет
+      if (!op) rect(-half, half, 0, topY);
       else {
-        rect(-half, -op.w / 2, 0, WH);
-        rect(op.w / 2, half, 0, WH);
-        rect(-op.w / 2, op.w / 2, op.sill + op.h, WH);
+        rect(-half, -op.w / 2, 0, topY);
+        rect(op.w / 2, half, 0, topY);
+        if (op.sill + op.h < topY) rect(-op.w / 2, op.w / 2, op.sill + op.h, topY);
         if (op.sill > 0) rect(-op.w / 2, op.w / 2, 0, op.sill);
       }
     }
@@ -632,6 +806,132 @@ export function buildHouse(house: House, easy: boolean): Built {
       const col2 = box(-op.w / 2, op.w / 2, WT / 2 - 0.03, { wall: true, ref: e });
       doors.set(e.key, { edge: e, pivot, angle: 0, target: 0, collider: col2, openAngle: -1.65, fixed: true });
       LG.add(holder);
+    } else if (e.type === 'statuepass') {
+      // Тайный проход за статуей: статуя стоит в каменной нише у стены.
+      // За ней, в толще стены, утоплена кладка из блоков — она и закрывает проход, пока статую не сдвинут.
+      const sub = new THREE.Group();
+      sub.rotation.y = e.side > 0 ? 0 : Math.PI;
+      holder.add(sub);
+      // Статичная рама ниши (не двигается): пилястры, капители, порог
+      group(sub, (FB) => {
+        for (const sx of [-0.68, 0.68]) {
+          FB.box('flat', 0x3d4046, sx, 1.22, WT / 2 + 0.015, 0.17, 2.44, 0.09, null, false);
+          FB.box('flat', 0x4a4d54, sx, 2.02, WT / 2 + 0.02, 0.22, 0.1, 0.1, null, false);
+          FB.box('flat', 0x33373d, sx, 0.14, WT / 2 + 0.02, 0.22, 0.28, 0.1, null, false);
+        }
+        FB.box('flat', 0x3d4046, 0, 2.5, WT / 2 + 0.015, 1.53, 0.16, 0.09, null, false);
+        FB.box('flat', 0x2c2f34, 0, 0.035, WT / 2 + 0.1, 1.5, 0.07, 0.3, null, false);
+      });
+      const pivot = new THREE.Group();
+      pivot.position.set(-0.62, 0, WT / 2 - 0.03);
+      sub.add(pivot);
+      group(pivot, (SB) => {
+        // Тёмная подложка кладки
+        SB.box('flat', 0x1e2126, 0.58, 1.24, -0.1, 1.72, 2.48, 0.03, null, false);
+        // Каменные блоки в толще стены: лицевая грань утоплена за плоскость стены, швы и перепады глубины — без мигания
+        for (let row = 0; row < 10; row++) {
+          const y = 0.14 + row * 0.245;
+          const off = row % 2 ? 0.13 : -0.13;
+          for (const cx of [0.02, 0.52, 1.02]) {
+            SB.box('flat', (row + Math.round(cx * 2)) % 3 === 0 ? 0x3a3e45 : 0x33373e, cx + off, y, -0.045 - (row % 2) * 0.004, 0.46, 0.215, 0.07, null, false);
+          }
+          SB.box('flat', 0x2b2f35, 0.58 + off, y + 0.12, -0.042, 1.56, 0.018, 0.02, null, false);
+        }
+        // Постамент статуи
+        SB.box('flat', 0x3d4046, 0.58, 0.12, 0.28, 1.1, 0.24, 0.56, null, false);
+        SB.box('flat', 0x4a4d54, 0.58, 0.265, 0.28, 0.94, 0.05, 0.48, null, false);
+        SB.box('flat', 0x34373d, 0.58, 0.315, 0.28, 0.78, 0.05, 0.42, null, false);
+        // Фигура в плаще с капюшоном и протянутыми руками
+        SB.box('flat', 0x565a61, 0.58, 0.92, 0.28, 0.48, 1.08, 0.38, null, false);
+        SB.box('flat', 0x4c5058, 0.58, 1.52, 0.3, 0.34, 0.26, 0.3, null, false);
+        SB.sph('flat', 0x7c818a, 0.58, 1.74, 0.3, 0.155, null, 1, false, 1.12, 1);
+        SB.box('flat', 0x2c2f34, 0.58, 1.76, 0.44, 0.19, 0.15, 0.09, null, false);
+        for (const s of [-1, 1]) {
+          const arm = new THREE.CylinderGeometry(0.055, 0.065, 0.62, 8);
+          arm.rotateZ(s * Math.PI / 2.6);
+          arm.translate(0.58 + s * 0.34, 1.3, 0.42);
+          SB.add('flat', arm, null, 0x6b7078, false);
+          SB.sph('flat', 0x7c818a, 0.58 + s * 0.6, 1.18, 0.48, 0.065, null, 1, false);
+        }
+        SB.box('flat', 0x4a4d54, 0.58, 0.98, 0.49, 0.2, 0.12, 0.03, null, false);
+        SB.box('flat', 0x3a3e45, 0.58, 0.55, 0.48, 0.34, 0.5, 0.03, null, false);
+      });
+      addPick(pivot, new THREE.BoxGeometry(1.25, 2.3, 0.65).translate(0.58, 1.15, 0.28), { kind: 'door', ref: e });
+      const col2 = box(-op.w / 2, op.w / 2, WT / 2 - 0.03, { wall: true, ref: e });
+      doors.set(e.key, { edge: e, pivot, angle: 0, target: 0, collider: col2, openAngle: -1.5, fixed: true });
+      LG.add(holder);
+    } else if (e.type === 'fireplacepass') {
+      // Тайный проход за камином: массивная каминная кладка с дымоходом стоит в нише у стены.
+      // За ней, в толще стены, утоплена каменная кладка — она закрывает проход, пока камин не отодвинут.
+      const sub = new THREE.Group();
+      sub.rotation.y = e.side > 0 ? 0 : Math.PI;
+      holder.add(sub);
+      group(sub, (FB) => {
+        for (const sx of [-0.72, 0.72]) {
+          FB.box('flat', 0x3a3d42, sx, 1.24, WT / 2 + 0.012, 0.15, 2.46, 0.08, null, false);
+        }
+        FB.box('flat', 0x3a3d42, 0, 2.52, WT / 2 + 0.012, 1.58, 0.14, 0.08, null, false);
+        FB.box('flat', 0x2c2f34, 0, 0.03, WT / 2 + 0.22, 1.55, 0.06, 0.55, null, false);
+      });
+      const pivot = new THREE.Group();
+      pivot.position.set(-0.66, 0, WT / 2 - 0.03);
+      sub.add(pivot);
+      group(pivot, (SB) => {
+        SB.box('flat', 0x1e2126, 0.66, 1.24, -0.1, 1.78, 2.48, 0.03, null, false);
+        for (let row = 0; row < 10; row++) {
+          const y = 0.14 + row * 0.245;
+          const off = row % 2 ? 0.14 : -0.14;
+          for (const cx of [0.06, 0.58, 1.1]) {
+            SB.box('flat', (row + Math.round(cx * 2)) % 3 === 0 ? 0x383c42 : 0x31353c, cx + off, y, -0.045 - (row % 2) * 0.004, 0.48, 0.215, 0.07, null, false);
+          }
+          SB.box('flat', 0x292d33, 0.66 + off, y + 0.12, -0.042, 1.62, 0.018, 0.02, null, false);
+        }
+        // Камин: цоколь, пилоны, перемычка, полка и дымоходная грудь до потолка ниши
+        SB.box('flat', 0x35383d, 0.66, 0.09, 0.3, 1.36, 0.18, 0.62, null, false);
+        for (const sx of [0.18, 1.14]) {
+          SB.box('flat', 0x4a4d54, sx, 0.78, 0.32, 0.3, 1.22, 0.56, null, false);
+          SB.box('flat', 0x3d4046, sx, 1.42, 0.34, 0.36, 0.09, 0.62, null, false);
+        }
+        SB.box('flat', 0x4a4d54, 0.66, 1.32, 0.32, 1.28, 0.24, 0.56, null, false);
+        SB.box('flat', 0x42454c, 0.66, 2.0, 0.26, 1.24, 1.16, 0.44, null, false);
+        SB.box('flat', 0x383b41, 0.66, 2.52, 0.22, 1.05, 0.12, 0.36, null, false);
+        SB.box('wood', 0x2b1c14, 0.66, 1.47, 0.36, 1.42, 0.07, 0.68, null, false);
+        // Топка с решёткой, поленьями и тлеющими углями
+        SB.box('flat', 0x171310, 0.66, 0.68, 0.44, 0.86, 0.98, 0.14, null, false);
+        for (let x = 0.3; x <= 1.02; x += 0.16) SB.cyl('flat', 0x232529, x, 0.36, 0.52, 0.012, 0.012, 0.36, null, 6, false);
+        SB.box('flat', 0x232529, 0.66, 0.5, 0.52, 0.84, 0.03, 0.03, null, false);
+        SB.box('flat', 0x1c100a, 0.52, 0.24, 0.4, 0.55, 0.1, 0.14, null, false, 0.16);
+        SB.box('flat', 0x1c100a, 0.8, 0.26, 0.38, 0.52, 0.09, 0.12, null, false, -0.2);
+        SB.sph('glow', 0xff4d12, 0.62, 0.28, 0.42, 0.13, null, 1.4, false, 1.4, 0.8);
+        SB.sph('glow', 0xffa32b, 0.76, 0.3, 0.43, 0.1, null, 1.6, false, 1.2, 0.8);
+        SB.sph('glow', 0xffdf78, 0.68, 0.27, 0.42, 0.055, null, 1.8, false);
+      });
+      addPick(pivot, new THREE.BoxGeometry(1.4, 2.45, 0.75).translate(0.66, 1.22, 0.3), { kind: 'door', ref: e });
+      const col2 = box(-op.w / 2, op.w / 2, WT / 2 - 0.03, { wall: true, ref: e });
+      doors.set(e.key, { edge: e, pivot, angle: 0, target: 0, collider: col2, openAngle: -1.55, fixed: true });
+      LG.add(holder);
+    } else if (e.type === 'mirrorpass' || e.type === 'paintingpass' || e.type === 'leverpass' || e.type === 'sealpass') {
+      const sub=new THREE.Group(); sub.rotation.y=e.side>0?0:Math.PI; holder.add(sub);
+      const pivot=new THREE.Group(); pivot.position.set(-0.58,0,WT/2+0.012); sub.add(pivot);
+      // Створка рычага/печати выглядит как обычная стена — берём материал обоев комнаты-хозяина.
+      const hostId = e.side > 0 ? e.b : e.a;
+      const hostRoom = hostId >= 0 ? house.rooms[hostId] : null;
+      const wallMat = hostRoom ? mats['wall_' + hostRoom.type] : undefined;
+      drawSecretDoor(pivot,mats,e.type,wallMat);
+      const isSwitch = e.type === 'leverpass' || e.type === 'sealpass';
+      if (isSwitch) {
+        // Механизм — на глухом участке стены РЯДОМ с проёмом, а не на самой двери.
+        const sw = new THREE.Group();
+        sw.position.set(0.92, 0, WT / 2 + 0.014);
+        sub.add(sw);
+        drawSecretSwitch(sw, mats, e.type);
+        addPick(sw, new THREE.BoxGeometry(0.42, 0.62, 0.3).translate(0, 1.35, 0.1), { kind: 'secretswitch', ref: e });
+        // сама створка некликабельна: это просто стена
+      } else {
+        addPick(pivot,new THREE.BoxGeometry(1.28,2.35,0.42).translate(0.58,1.18,0.15),{kind:'door',ref:e});
+      }
+      const col2=box(-op.w/2,op.w/2,WT/2-0.03,{wall:true,ref:e});
+      doors.set(e.key,{edge:e,pivot,angle:0,target:0,collider:col2,openAngle:-1.55,fixed:true}); LG.add(holder);
     } else if (e.type === 'carpet') {
       // два цельных тканых ковра по обе стороны проёма (узор спереди, мешковина сзади, толстый кант — пустоты между коврами нет!)
       const v = rng.int(0, 2);
@@ -805,6 +1105,153 @@ export function buildHouse(house: House, easy: boolean): Built {
       addPick(holder, new THREE.BoxGeometry(1.5, 2.0, 0.36).translate(0, 1.0, ins * 0.14), { kind: 'exit', ref: ex.def });
       box(-op.w / 2, op.w / 2, WT / 2, { wall: true, ref: e });
       LG.add(holder);
+    } else if (e.type === 'roofexit') {
+      // Побег с крыши (часть 2): игрок уже на кровле. У парапета — пролом в настиле:
+      // доска перекрывает его, верёвочная лестница сбрасывается вниз по стене особняка.
+      const ex = exits.roof!;
+      const zo = -ins; // наружу от стены
+      const inn = ins; // внутрь кровли
+      // Брешь в парапете: обрезанные торцы и шапки парапета по краям
+      group(holder, (b) => {
+        for (const sx of [-0.86, 0.86]) {
+          b.box('flat', 0x6d655f, sx, 0.53, zo * 0.08, 0.42, 1.06, 0.4, null, false);
+          b.box('flat', 0x7a7169, sx, 1.09, zo * 0.08, 0.5, 0.1, 0.48, null, false);
+          b.box('flat', 0x17181a, sx * 0.78, 0.72, zo * 0.3, 0.1, 0.5, 0.06, null, false, sx * 0.2);
+        }
+        // кованые скобы, за которые цепляют лестницу
+        for (const sx of [-0.26, 0.26]) {
+          b.box('flat', 0x2b2d31, sx, 1.02, zo * 0.2, 0.07, 0.16, 0.42, null, false);
+          b.sph('flat', 0x6b6f76, sx, 1.1, zo * 0.42, 0.045, null, 1, false);
+        }
+      });
+      // Пролом в настиле кровли сразу за парапетом
+      const gapMesh = group(holder, (b) => {
+        b.quad('hole', 0xffffff, [-0.58, 0.018, inn * 0.12, 0.58, 0.018, inn * 0.12, 0.58, 0.018, inn * 1.28, -0.58, 0.018, inn * 1.28], [0, 0, 1, 0, 1, 1, 0, 1]);
+        for (let i = 0; i < 7; i++) {
+          const gx = -0.52 + i * 0.17;
+          const g = new THREE.BoxGeometry(0.13, 0.03, 0.5);
+          g.rotateX((i % 2 ? 1 : -1) * 0.16);
+          g.translate(gx, 0.035, inn * (0.12 + (i % 3) * 0.3));
+          b.add('wood', g, null, i % 2 ? 0x4b3a2c : 0x5c4630, false);
+        }
+        for (let i = 0; i < 6; i++) {
+          b.box('flat', 0x3a3f47, -0.5 + i * 0.2, 0.03, inn * (0.2 + (i % 2) * 0.8), 0.3, 0.045, 0.22, null, false, i * 0.8);
+        }
+      });
+      void gapMesh;
+      // Доска через пролом — появляется после применения предмета plank
+      const plankMesh = group(holder, (b) => {
+        b.box('wood', 0xb07a45, 0, 0.055, inn * 0.62, 1.05, 0.05, 1.85, null, false);
+        b.box('wood', 0x9a6535, 0, 0.083, inn * 0.62, 1.05, 0.008, 0.16, null, false);
+        for (const sx of [-0.42, 0.42]) for (const zz of [-0.15, 1.4]) b.sph('flat', 0x5a5258, sx, 0.09, inn * zz, 0.019, null, 1, false);
+        for (const zz of [0.1, 1.15]) b.box('flat', 0x8a5f36, 0, 0.086, inn * zz, 1.05, 0.012, 0.09, null, false);
+      });
+      // Верёвочная лестница вниз по стене особняка — сбрасывается с карниза после rope_ladder
+      const ladderMesh = group(holder, (b) => {
+        for (const sx of [-0.26, 0.26]) {
+          b.cyl('flat', 0xc9a45a, sx, -3.9, zo * 0.46, 0.019, 0.019, 10.6, null, 6, false);
+          b.cyl('flat', 0xa8823c, sx, -8.9, zo * 0.46, 0.023, 0.023, 0.2, null, 6, false);
+        }
+        for (let y = 1.02; y > -9.1; y -= 0.32) {
+          b.box('wood', Math.round(y * 10) % 2 ? 0x8a6a45 : 0x7a5c3c, 0, y, zo * 0.46, 0.6, 0.038, 0.052, null, false);
+        }
+        // верёвки перекинуты через парапет и привязаны к скобам
+        for (const sx of [-0.26, 0.26]) {
+          b.box('flat', 0xc9a45a, sx, 1.08, zo * 0.12, 0.055, 0.06, 0.72, null, false);
+          b.sph('flat', 0xa8823c, sx, 1.12, zo * 0.42, 0.05, null, 1, false);
+        }
+      });
+      plankMesh.visible = false;
+      ladderMesh.visible = false;
+      ex.parts = { plank: { show: plankMesh }, rope_ladder: { show: ladderMesh } };
+      addPick(holder, new THREE.BoxGeometry(2.0, 2.6, 2.4).translate(0, 1.15, inn * 0.45), { kind: 'exit', ref: ex.def });
+      const col2 = box(-op.w / 2, op.w / 2, WT / 2, { wall: true, ref: e });
+      doors.set(e.key, { edge: e, pivot: holder, angle: 0, target: 0, collider: col2, openAngle: 0, fixed: true });
+      LG.add(holder);
+    } else if (e.type === 'cryptexit') {
+      // Новый побег (часть 2): каменная плита с лицом статуи в тайной усыпальнице.
+      // Слеза графини встаёт в глаз, кирка разбивает плиту, канат уходит вниз в колодец.
+      const ex = exits.crypt!;
+      const zo = -ins;
+      group(holder, (b) => b.quad('hole', 0xffffff, [-op.w / 2, 0, -ins * 0.07, op.w / 2, 0, -ins * 0.07, op.w / 2, op.h, -ins * 0.07, -op.w / 2, op.h, -ins * 0.07], [0, 0, 1, 0, 1, 1, 0, 1]));
+      // Каменный портал вокруг плиты
+      group(holder, (b) => {
+        for (const sx of [-0.82, 0.82]) {
+          b.box('flat', 0x4a3f38, sx, 1.02, zo * 0.1, 0.36, 2.04, 0.34, null, false);
+          b.box('flat', 0x5a4c43, sx, 1.02, zo * 0.26, 0.26, 1.9, 0.06, null, false);
+        }
+        b.box('flat', 0x4a3f38, 0, 2.08, zo * 0.1, 1.98, 0.22, 0.34, null, false);
+        b.box('flat', 0x5a4c43, 0, 2.08, zo * 0.28, 1.7, 0.12, 0.06, null, false);
+        b.box('flat', 0x2c2620, 0, 0.03, zo * 0.12, 1.7, 0.08, 0.4, null, false);
+      });
+      // Плита с резным лицом: глазницы, нос, зияющий рот-проход
+      const slabMesh = group(holder, (b) => {
+        b.box('flat', 0x3c3a36, 0, 1.02, zo * 0.16, 1.56, 2.0, 0.2, null, false);
+        b.box('flat', 0x47443f, 0, 1.02, zo * 0.27, 1.4, 1.86, 0.03, null, false);
+        // брови и скулы
+        for (const s of [-1, 1]) {
+          b.box('flat', 0x2f2d2a, s * 0.32, 1.52, zo * 0.3, 0.4, 0.1, 0.06, null, false, s * 0.16);
+          b.box('flat', 0x35332f, s * 0.42, 1.18, zo * 0.3, 0.28, 0.34, 0.07, null, false, s * 0.12);
+          // глазница
+          b.box('flat', 0x14100e, s * 0.3, 1.38, zo * 0.29, 0.26, 0.2, 0.05, null, false);
+          b.sph('flat', 0x241d18, s * 0.3, 1.38, zo * 0.26, 0.11, null, 1, false, 1.25, 0.75);
+        }
+        // нос
+        b.box('flat', 0x3a3733, 0, 1.24, zo * 0.32, 0.16, 0.36, 0.09, null, false);
+        b.box('flat', 0x2b2926, 0, 1.06, zo * 0.33, 0.2, 0.07, 0.06, null, false);
+        // рот — тёмный проход вниз
+        b.box('flat', 0x120e0c, 0, 0.72, zo * 0.3, 0.72, 0.26, 0.05, null, false);
+        for (let i = -3; i <= 3; i++) {
+          b.box('flat', 0x6d6862, i * 0.1, 0.845, zo * 0.32, 0.085, 0.075, 0.05, null, false);
+          b.box('flat', 0x565250, i * 0.1, 0.595, zo * 0.32, 0.085, 0.075, 0.05, null, false);
+        }
+        // подбородок и трещины
+        b.box('flat', 0x3a3733, 0, 0.42, zo * 0.31, 0.6, 0.16, 0.07, null, false);
+        b.box('flat', 0x221f1c, 0.42, 1.72, zo * 0.31, 0.012, 0.5, 0.012, null, false, 0.24);
+        b.box('flat', 0x221f1c, -0.5, 0.62, zo * 0.31, 0.012, 0.4, 0.012, null, false, -0.3);
+      });
+      // Слеза графини встаёт в левый глаз
+      const gemMesh = group(holder, (b) => {
+        b.sph('glow', 0x4fc3d9, -0.3, 1.38, zo * 0.33, 0.075, null, 1.6, false);
+        b.sph('glow', 0xd8fbff, -0.28, 1.41, zo * 0.35, 0.028, null, 1.4, false);
+        b.torus('flat', 0xd4af37, -0.3, 1.38, zo * 0.315, 0.088, 0.014, null);
+      });
+      // Обломки после удара киркой
+      const rubbleMesh = group(holder, (b) => {
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2;
+          const rr = 0.35 + ((i * 37) % 9) / 12;
+          b.box('flat', i % 2 ? 0x47443f : 0x3c3a36,
+            Math.cos(a) * rr, 0.1 + ((i * 13) % 7) / 40, zo * (0.3 + Math.abs(Math.sin(a)) * 0.28),
+            0.22, 0.14, 0.18, null, false, a);
+        }
+        b.box('flat', 0x120e0c, 0, 1.02, zo * 0.16, 1.5, 1.98, 0.04, null, false);
+      });
+      // Канат, закреплённый на кованом крюке, уходит вниз в колодец
+      const ropeMesh = group(holder, (b) => {
+        b.box('flat', 0x2b2d31, 0, 1.86, zo * 0.36, 0.16, 0.1, 0.12, null, false);
+        b.torus('flat', 0x8a949c, 0, 1.78, zo * 0.38, 0.075, 0.016, null);
+        for (const sx of [-0.11, 0.11]) b.cyl('flat', 0xc9a45a, sx, -0.2, zo * 0.38, 0.019, 0.019, 3.9, null, 6, false);
+        for (let y = 1.6; y > -2.0; y -= 0.36) b.box('wood', 0x8a6a45, 0, y, zo * 0.38, 0.42, 0.032, 0.05, null, false);
+      });
+      gemMesh.visible = false;
+      rubbleMesh.visible = false;
+      ropeMesh.visible = false;
+      ex.parts = {
+        gem: { show: gemMesh },
+        pickaxe: { hide: slabMesh, show: rubbleMesh },
+        rope: { show: ropeMesh },
+      };
+      addPick(holder, new THREE.BoxGeometry(1.9, 2.5, 0.7).translate(0, 1.15, zo * 0.16), { kind: 'exit', ref: ex.def });
+      const col2 = box(-op.w / 2, op.w / 2, WT / 2, { wall: true, ref: e });
+      doors.set(e.key, { edge: e, pivot: holder, angle: 0, target: 0, collider: col2, openAngle: 0, fixed: true });
+      LG.add(holder);
+    } else if (e.type === 'liftexit') {
+      const ex=exits.lift!;
+      const v=buildLiftExit(holder,mats,ex.def); ex.gate=v.gate; ex.parts=v.parts;
+      addPick(holder,new THREE.BoxGeometry(1.95,2.4,0.65).translate(0,1.2,0.12),{kind:'exit',ref:ex.def});
+      const col2=box(-op.w/2,op.w/2,WT/2,{wall:true,ref:e});
+      doors.set(e.key,{edge:e,pivot:holder,angle:0,target:0,collider:col2,openAngle:0,fixed:true}); LG.add(holder);
     } else if (e.type === 'railgate') {
       const gateL = new THREE.Group(), gateR = new THREE.Group();
       gateL.position.set(-op.w / 2, 0, 0);
@@ -938,6 +1385,29 @@ export function buildHouse(house: House, easy: boolean): Built {
       const col2 = box(-op.w / 2, op.w / 2, WT / 2 - 0.02, { wall: true, ref: e });
       fridgePassCols.set(e.key, col2);
     }
+    if (house.mansion && ['statuepass','fireplacepass','shelf','clockpass','mirrorpass','paintingpass','leverpass','sealpass'].includes(e.type)) {
+      const mask = new THREE.Group();
+      const d = doors.get(e.key);
+      for (const [side, rid] of [[-1,e.a],[1,e.b]] as [number,number][]) {
+        if (rid < 0) continue;
+        const rm = house.rooms[rid];
+        const mat = mats['wall_'+rm.type] as THREE.MeshLambertMaterial;
+        if (mat) mat.side = THREE.DoubleSide;
+        const geo = paintWhite(new THREE.PlaneGeometry(op.w + 0.15, op.h + 0.22));
+        geo.translate(0,(op.h+0.22)/2,0);
+        const uv = geo.getAttribute('uv');
+        const u0=(half-op.w/2)/1.2, u1=(half+op.w/2)/1.2, v1=(op.h+0.22)/WH;
+        for(let i=0;i<uv.count;i++) { const u=uv.getX(i), v=uv.getY(i); uv.setXY(i,side<0?u1+(u0-u1)*u:u0+(u1-u0)*u,v*v1); }
+        const panel = new THREE.Mesh(geo, mat ?? mats.flat);
+        if(side<0) panel.rotation.y=Math.PI; // нормаль к комнате: с обратной стороны панель не видна
+        panel.position.set(0,0,side*(WT/2+0.016));
+        mask.add(panel);
+      }
+      holder.add(mask);
+      if (d) d.cover = mask;
+      mask.visible = !e.open;
+      mask.traverse((o)=>{const m=o as THREE.Mesh; if(m.isMesh && !Array.isArray(m.material)){m.material=m.material.clone(); m.material.side=THREE.FrontSide;}});
+    }
   }
 
   // ---------- угловые столбы: закрывают щели на наружных углах дома и сарая ----------
@@ -948,6 +1418,7 @@ export function buildHouse(house: House, easy: boolean): Built {
     const inside = rs.filter(indoor);
     if (!inside.length || inside.length === 4) continue;
     const rm = house.rooms[inside[0]];
+    if (rm.type === 'm_roof') continue; // на открытой кровле нет белых угловых столбов
     B = LB[rm.level];
     B.tag = 'all';
     B.box('flat', rm.type === 'shed' ? 0xa4553d : 0xefe3c8, vx * CS, WH / 2, vz * CS, WT - 0.012, WH, WT - 0.012, null, false);
@@ -982,6 +1453,147 @@ export function buildHouse(house: House, easy: boolean): Built {
     if (house.shedRoom >= 0) {
       const shed = house.rooms[house.shedRoom];
       gableRoof(B, shed.x * CS - WT / 2, (shed.x + shed.w) * CS + WT / 2, shed.y * CS - WT / 2, (shed.y + shed.h) * CS + WT / 2, WH, 1.3, 0x8f3a2c);
+    }
+  }
+
+  // ---------- лесной особняк (часть 2): фасад, мансарда, крыша-терраса, хвойный лес ----------
+  if (house.mansion) {
+    // тёмные деревянные пилястры и карнизы по наружным стенам первых трёх этажей
+    for (let li = 0; li < 3; li++) {
+      B = LB[li];
+      B.tag = 'out';
+      for (const e of house.edges.values()) {
+        if (e.a >= 0 && e.b >= 0) continue;
+        const rm = house.rooms[e.a >= 0 ? e.a : e.b];
+        if (rm.level !== li || rm.type === 'm_roof') continue;
+        const fr = edgeFrame(e);
+        const M = frameMatrix(fr.x, fr.z, fr.rotY);
+        const ins = e.a < 0 ? -1 : 1;
+        const zz = ins * (WT / 2 + 0.035);
+        // Пилястра только на ЛЕВОМ стыке сегмента: соседний сегмент нарисует свою на правом.
+        // Раньше обе стояли на стыке дважды в одной точке — грани мигали.
+        B.box('wood', 0x4b3220, -CS / 2, WH / 2, zz, 0.14, WH, 0.05, M, false);
+        B.box('wood', 0x5c3b24, 0, WH - 0.12, zz, CS + 0.06, 0.16, 0.07, M, false);
+        if (e.type === 'wall') {
+          // тёмная дощатая обшивка сплошных наружных стен (окна и двери не задевает)
+          for (let y = 0.18; y < WH - 0.24; y += 0.32) {
+            B.box('wood', rng.chance(0.5) ? 0x4f3422 : 0x5b3d28, 0, y, zz - ins * 0.006, CS - 0.06, 0.29, 0.032, M, false);
+          }
+        } else if (e.type !== 'window') {
+          B.box('wood', 0x5c3b24, 0, 0.1, zz, CS + 0.06, 0.14, 0.07, M, false);
+        }
+      }
+    }
+    // Кровля вынесена на отдельный уровень; под ней не рисуем вторую крышу.
+    // Кровля: чистый открытый настил и парапет. Никаких ламп, вентиляции или дымоходов.
+    const roofRoomB = house.rooms.find((r) => r.type === 'm_roof');
+    if (roofRoomB) {
+      B = LB[roofRoomB.level]; B.tag = 'r' + roofRoomB.id;
+      const qx0=roofRoomB.x*CS, qx1=(roofRoomB.x+roofRoomB.w)*CS, qz0=roofRoomB.y*CS, qz1=(roofRoomB.y+roofRoomB.h)*CS;
+      B.box('flat',0x3a3f47,(qx0+qx1)/2,-0.12,(qz0+qz1)/2,qx1-qx0+0.4,0.12,qz1-qz0+0.4,null,false);
+    }
+    // Панорама ночного хвойного леса: цилиндр вокруг особняка (виден во всех окнах и с террасы)
+    const L0 = house.levels[0];
+    const fw = L0.w * CS, fh = L0.h * CS;
+    const cx0 = L0.ox * CS + fw / 2, cz0 = fh / 2;
+    const forestTex = T.pineForestTex();
+    const forestMat = new THREE.MeshLambertMaterial({
+      map: forestTex, side: THREE.BackSide, vertexColors: false,
+      color: 0xc8d8e8, emissive: 0x223444, emissiveIntensity: 0.35, fog: false,
+    });
+    const panorama = new THREE.Mesh(new THREE.CylinderGeometry(88, 88, 30, 48, 1, true), forestMat);
+    panorama.position.set(cx0, 14.5, cz0);
+    lvl[0].add(panorama);
+
+    // Густой непроходимый лес: кольца сосен плотной стеной по периметру участка.
+    // Ближние деревья имеют настоящие коллайдеры стволов, плюс невидимый барьер по периметру.
+    B = LB[0];
+    B.tag = 'out';
+    const hx0 = L0.ox * CS, hx1 = hx0 + fw;
+    const addPine = (x: number, z: number, s: number, collider: boolean, baseY=0) => {
+      const dark = rng.pick([0x1c3324, 0x22402a, 0x16281e, 0x2a4a30, 0x1a3622]);
+      B.cyl('wood', 0x2e2119, x, baseY+1.5 * s, z, 0.13 * s, 0.19 * s, 3.0 * s, null, 6, false);
+      for (let tier = 0; tier < 4; tier++) {
+        const yy = baseY+(2.3 + tier * 1.25) * s, rad2 = (1.65 - tier * 0.32) * s;
+        const cone = new THREE.ConeGeometry(rad2, 2.3 * s, 7);
+        cone.translate(x, yy, z);
+        B.add('flat', cone, null, dark, false);
+      }
+      if (collider) phys.add(x - 0.38, x + 0.38, z - 0.38, z + 0.38, WH, { wall: false, sight: true, ref: 'forest' });
+    };
+    const treeRing = (off: number, step: number, sMin: number, sMax: number, collider: boolean) => {
+      const x0 = hx0 - off, x1 = hx1 + off, z0 = -off, z1 = fh + off;
+      const put = (x: number, z: number) => {
+        const jx = x + rng.range(-0.55, 0.55), jz = z + rng.range(-0.55, 0.55);
+        if (jz > fh && Math.abs(jx - cx0) < 2.1 && off <= 14) return; // тропинка к парадной двери
+        addPine(jx, jz, rng.range(sMin, sMax) * (0.8 + off / 60), collider);
+      };
+      for (let x = x0; x <= x1; x += step) { put(x, z0); put(x, z1); }
+      for (let z = z0 + step; z <= z1 - step; z += step) { put(x0, z); put(x1, z); }
+    };
+    treeRing(4.5, 1.9, 1.0, 1.45, true);
+    treeRing(7, 2.3, 1.15, 1.7, true);
+    treeRing(10.5, 2.8, 1.3, 2.0, true);
+    treeRing(16, 3.8, 1.5, 2.3, false);
+    treeRing(25, 5.5, 1.8, 2.8, false);
+    treeRing(38, 8, 2.2, 3.4, false);
+    // невидимая стена леса по периметру участка (на тропинке к двери — разрыв)
+    phys.add(hx0 - 4.1, hx1 + 4.1, -4.35, -3.95, WH, { wall: false, sight: false, ref: 'forest-line' });
+    phys.add(hx0 - 4.35, hx0 - 3.95, -4.1, fh + 4.1, WH, { wall: false, sight: false, ref: 'forest-line' });
+    phys.add(hx1 + 3.95, hx1 + 4.35, -4.1, fh + 4.1, WH, { wall: false, sight: false, ref: 'forest-line' });
+    phys.add(hx0 - 4.1, cx0 - 1.7, fh + 3.95, fh + 4.35, WH, { wall: false, sight: false, ref: 'forest-line' });
+    phys.add(cx0 + 1.7, hx1 + 4.1, fh + 3.95, fh + 4.35, WH, { wall: false, sight: false, ref: 'forest-line' });
+    // Верхние этажи и крыша: отдельная панорама леса в координатах каждого уровня.
+    // Уровни лежат рядом на общей сетке, поэтому одна панорама у 1 этажа не видна из окон 2–3 этажей.
+    for(const L of house.levels){
+      if(L.kind==='base'||L.id===0) continue;
+      const p=new THREE.Mesh(new THREE.CylinderGeometry(88,88,30,48,1,true),forestMat);
+      p.position.set(L.ox*CS+L.w*CS/2,14.5,L.h*CS/2); lvl[L.id].add(p);
+    }
+    const roofL=house.levels.find(l=>l.name==='Крыша особняка');
+    if(roofL){
+      B=LB[roofL.id]; B.tag='out';
+      const rx0=roofL.ox*CS, rx1=(roofL.ox+roofL.w)*CS, rz1=roofL.h*CS;
+      for(let x=rx0-9;x<=rx1+9;x+=3.1){ addPine(x,-7,rng.range(2.2,3.0),false,-roofL.y); addPine(x,rz1+7,rng.range(2.2,3.0),false,-roofL.y); }
+      for(let z=-4;z<=rz1+4;z+=3.1){ addPine(rx0-7,z,rng.range(2.2,3.0),false,-roofL.y); addPine(rx1+7,z,rng.range(2.2,3.0),false,-roofL.y); }
+      B=LB[0]; B.tag='out';
+    }
+    // подлесок: пни, валуны и кусты у самого дома
+    for (let i = 0; i < 46; i++) {
+      const ang = rng.next() * Math.PI * 2;
+      const rad = rng.range(6.2, 11);
+      const x = cx0 + Math.cos(ang) * rad * 1.2, z = cz0 + Math.sin(ang) * rad;
+      if (x > L0.ox * CS - 3.6 && x < L0.ox * CS + fw + 3.6 && z > -3.6 && z < fh + 3.6) continue;
+      if (rng.chance(0.42)) {
+        B.sph('flat', rng.pick([0x22402a, 0x1a3324, 0x2c4c32]), x, 0.42, z, rng.range(0.4, 0.78), null, 0.72, false, 1.25, 0.9);
+        B.sph('flat', 0x16281e, x + 0.28, 0.62, z - 0.16, rng.range(0.26, 0.42), null, 0.7, false);
+      } else if (rng.chance(0.5)) {
+        B.cyl('wood', 0x33251a, x, 0.22, z, 0.24, 0.2, 0.44, null, 7, false);
+        B.cyl('flat', 0x6a543c, x, 0.45, z, 0.2, 0.2, 0.03, null, 7, false);
+      } else {
+        B.sph('flat', rng.pick([0x4b4d52, 0x3b3e44, 0x565a61]), x, 0.3, z, rng.range(0.3, 0.58), null, 0.58, false, 1.3, 0.9);
+      }
+    }
+    // земляной настил под ногами вместо яркой газонной травы (текстура повторяется, а не тянется на 220 м)
+    const dirtTex = T.dirtFloor();
+    dirtTex.repeat.set(48, 48);
+    const forestGround = new THREE.MeshLambertMaterial({ color: 0x5a6b52, map: dirtTex });
+    const forestFloor = new THREE.Mesh(new THREE.CircleGeometry(110, 40).rotateX(-Math.PI / 2), forestGround);
+    forestFloor.position.set(cx0, -0.03, cz0);
+    lvl[0].add(forestFloor);
+
+    // каменная дорожка к главной двери и два фонарных столба
+    for (let i = 0; i < 16; i++) {
+      B.box('flat', 0x6d675e, cx0 - 0.75, 0.012, fh + 0.6 + i * 0.62, 1.5, 0.025, 0.5, null, false);
+      B.box('flat', 0x565049, cx0 + 0.75, 0.012, fh + 0.6 + i * 0.62, 1.5, 0.025, 0.5, null, false);
+    }
+    for (const px of [cx0 - 1.35, cx0 + 1.35]) {
+      B.cyl('wood', 0x2b211a, px, 1.15, fh + 1.7, 0.07, 0.085, 2.3, null, 8, false);
+      B.box('flat', 0x2b211a, px, 2.34, fh + 1.7, 0.34, 0.06, 0.34, null, false);
+      B.sph('glow', 0xffcf78, px, 2.18, fh + 1.7, 0.11, null, 1.5, false);
+      const lantern = new THREE.PointLight(0xffbb62, 2.2, 11, 1.6);
+      lantern.position.set(px, 2.18, fh + 1.7);
+      lvl[0].add(lantern);
     }
   }
 
@@ -1256,6 +1868,7 @@ export function buildHouse(house: House, easy: boolean): Built {
 
   // ---------- декор ----------
   for (const d of house.decor) {
+    if (house.rooms[d.room].type === 'm_roof') continue;
     B = LB[house.rooms[d.room].level];
     B.tag = 'r' + d.room;
     const M = frameMatrix(d.x, d.z, (d.rot * Math.PI) / 2);
@@ -1344,7 +1957,73 @@ export function buildHouse(house: House, easy: boolean): Built {
       B.cyl('flat', C.DARK, 0, WH - 0.2, 0, 0.006, 0.006, 0.4, M, 5, false);
       B.cyl('glow', [0xffb347, 0xff9fb0, 0xffe08a][d.variant % 3], 0, WH - 0.5, 0, 0.1, 0.26, 0.24, M, 14, false);
       B.cyl('flat', 0xfff4d0, 0, WH - 0.63, 0, 0.26, 0.26, 0.03, M, 14, false);
+    } else if (d.kind === 'm_chandelier') {
+      const iron = 0x222429;
+      B.cyl('flat', iron, 0, WH - 0.25, 0, 0.015, 0.015, 0.5, M, 6, false);
+      B.torus('flat', iron, 0, WH - 0.55, 0, 0.42, 0.024, M, Math.PI / 2);
+      B.sph('flat', 0xd4af37, 0, WH - 0.55, 0, 0.065, M, 1, false);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const cx = Math.cos(a) * 0.42, cz = Math.sin(a) * 0.42;
+        B.cyl('flat', iron, cx, WH - 0.52, cz, 0.045, 0.045, 0.02, M, 8, false);
+        B.cyl('flat', 0xfffaea, cx, WH - 0.41, cz, 0.018, 0.018, 0.2, M, 8, false);
+        B.sph('glow', 0xffb52e, cx, WH - 0.28, cz, 0.028, M, 1.5, false);
+      }
+    } else if (d.kind === 'm_sconce') {
+      const brass = 0xc9a044;
+      B.box('flat', brass, 0, 1.62, 0.015, 0.12, 0.22, 0.02, M, false);
+      for (const sx of [-0.14, 0.14]) {
+        B.cyl('flat', brass, sx, 1.58, 0.08, 0.012, 0.012, 0.14, M, 6, false, Math.PI / 4 * (sx > 0 ? 1 : -1));
+        B.cyl('flat', brass, sx * 1.4, 1.64, 0.12, 0.035, 0.035, 0.018, M, 8, false);
+        B.cyl('flat', 0xfffaea, sx * 1.4, 1.74, 0.12, 0.016, 0.016, 0.18, M, 8, false);
+        B.sph('glow', 0xffa32b, sx * 1.4, 1.86, 0.12, 0.025, M, 1.5, false);
+      }
+    } else if (d.kind === 'm_trophy') {
+      B.box('wood', 0x2b1c14, 0, 1.85, 0.02, 0.42, 0.48, 0.035, M, false);
+      B.sph('flat', 0xdfd9ce, 0, 1.84, 0.07, 0.09, M, 1.2, false, 0.8, 1.2);
+      for (const s of [-1, 1]) {
+        const horn = new THREE.CylinderGeometry(0.018, 0.028, 0.48, 6);
+        horn.rotateZ(s * 0.7);
+        horn.rotateX(0.2);
+        horn.translate(s * 0.18, 2.05, 0.1);
+        B.add('flat', horn, M, 0xd0c8b8, false);
+        for (let branch = 1; branch <= 2; branch++) {
+          const br = new THREE.CylinderGeometry(0.01, 0.018, 0.22, 5);
+          br.rotateZ(s * 1.2);
+          br.translate(s * (0.12 + branch * 0.08), 1.95 + branch * 0.1, 0.11);
+          B.add('flat', br, M, 0xd0c8b8, false);
+        }
+      }
+    } else if (d.kind === 'm_portrait') {
+      B.box('flat', 0xb8923a, 0, 1.72, 0.025, 0.84, 1.12, 0.045, M, false);
+      B.box('flat', 0x140e12, 0, 1.72, 0.045, 0.72, 1.0, 0.01, M, false);
+      B.sph('flat', 0x242226, 0, 1.58, 0.052, 0.22, M, 1, false, 1.4, 0.8);
+      B.sph('flat', 0xd9c2a8, 0, 1.82, 0.054, 0.11, M, 1, false);
+      B.box('flat', 0xffffff, 0, 1.68, 0.054, 0.14, 0.08, 0.008, M, false);
+      B.sph('glow', 0xff3b3b, -0.035, 1.83, 0.058, 0.012, M, 1, false);
+      B.sph('glow', 0xff3b3b, 0.035, 1.83, 0.058, 0.012, M, 1, false);
+    } else if (d.kind === 'm_gargoyle') {
+      const stone = 0x444850;
+      B.box('flat', stone, 0, 0.25, 0, 0.45, 0.5, 0.45, M, false);
+      B.sph('flat', stone, 0, 0.65, 0, 0.18, M, 1, false);
+      B.sph('flat', stone, 0, 0.85, 0.05, 0.12, M, 1, false);
+      for (const s of [-1, 1]) {
+        const w = new THREE.BoxGeometry(0.28, 0.38, 0.03);
+        w.rotateY(s * 0.4);
+        w.rotateZ(s * 0.3);
+        w.translate(s * 0.18, 0.82, -0.1);
+        B.add('flat', w, M, 0x33373d, false);
+      }
     }
+  }
+
+  // ---------- ловушки особняка (часть 2) ----------
+  for (let ti=0; ti<house.traps.length; ti++) {
+    const t=house.traps[ti];
+    const v=buildTrapVisual(t,mats); trapVisuals.set(ti,v);
+    const boxGeo=t.kind==='crack'?new THREE.BoxGeometry(2.45,0.35,1.05):t.kind==='wire'?new THREE.BoxGeometry(2.1,0.65,0.35):new THREE.BoxGeometry(1.3,1.8,1.2);
+    const pick=addPick(v.group,boxGeo,{kind:'mtrap',ref:ti}); pick.position.y=t.kind==='crack'?0.15:t.kind==='wire'?0.35:0.9;
+    roomDyn[t.room].add(v.group);
   }
 
   // ---------- станция: рельсы, перрон, таблички ----------
@@ -1446,6 +2125,9 @@ export function buildHouse(house: House, easy: boolean): Built {
   const grass = T.grassTex();
   const grassMat = new THREE.MeshLambertMaterial({ map: grass });
   for (const L of house.levels) {
+    // В особняке землю, лес и дорожку рисует отдельный блок выше — общий цикл пропускаем,
+    // иначе две наземные плоскости лежат друг на друге на расстоянии 5 см и мигают.
+    if (house.mansion) continue;
     if (L.kind !== 'ground' && L.kind !== 'upper' && L.kind !== 'attic') continue;
     B = LB[L.id];
     B.tag = 'out';
@@ -1507,6 +2189,6 @@ export function buildHouse(house: House, easy: boolean): Built {
   return {
     root, physics: phys, doors, containers, items, picks, sway, roomObjs, roomGroups: roomDyn, levelGroups: lvl, exits,
     fridges, gbeds, well: wellBuilt, loco: locoBuilt, raft: raftBuilt, railGate: railGateBuilt, riverGate: riverGateBuilt, earthWalls,
-    secretTorch: secretTorchBuilt, links, torchLights, screenTex, mats, lights: { ambient, hemi, sun }, dispose,
+    secretTorch: secretTorchBuilt, links, torchLights, trapVisuals, screenTex, mats, lights: { ambient, hemi, sun }, dispose,
   };
 }

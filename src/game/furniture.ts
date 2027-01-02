@@ -593,6 +593,205 @@ export function drawFurniture(B: Batch, f: Furn, rng: RNG) {
       for (const sx of [-0.7, 0.7]) b('flat', 0x3d3338, sx, 0.62, -0.21, 0.05, 0.36, 0.03, false);
       break;
     }
+    case 'm_fireplace': {
+      const stone = 0x3d3a38, stoneL = 0x54504d, brickDark = 0x2b221e;
+      b('flat', stone, 0, 0.08, 0.04, 1.6, 0.16, 0.65);
+      for (const sx of [-0.64, 0.64]) {
+        b('flat', stoneL, sx, 0.72, 0.05, 0.28, 1.12, 0.58);
+        b('flat', stone, sx, 1.28, 0.07, 0.34, 0.08, 0.62);
+      }
+      b('flat', stoneL, 0, 1.24, 0.05, 1.05, 0.22, 0.58);
+      b('wood', 0x2b1c14, 0, 1.38, 0.08, 1.68, 0.08, 0.68);
+      b('flat', brickDark, 0, 0.65, -0.22, 1.02, 0.98, 0.12);
+      for (let x = -0.38; x <= 0.38; x += 0.12) {
+        B.cyl('flat', 0x1f1f22, x, 0.32, 0.18, 0.012, 0.012, 0.32, M, 6, false);
+      }
+      b('flat', 0x1f1f22, 0, 0.44, 0.18, 0.88, 0.03, 0.03, false);
+      b('flat', 0x1c100a, -0.15, 0.22, -0.02, 0.55, 0.1, 0.14, false, 0.18);
+      b('flat', 0x1c100a, 0.15, 0.24, -0.05, 0.52, 0.09, 0.12, false, -0.22);
+      B.sph('glow', 0xff4d12, -0.05, 0.26, -0.02, 0.14, M, 1.4, false, 1.4, 0.8);
+      B.sph('glow', 0xffa32b, 0.08, 0.28, -0.01, 0.1, M, 1.6, false, 1.2, 0.8);
+      B.sph('glow', 0xffdf78, 0.02, 0.25, -0.02, 0.06, M, 1.8, false);
+      break;
+    }
+    case 'm_armor': {
+      const steel = 0x8a929a, steelD = 0x5a6169, brass = 0xc9a044;
+      b('wood', 0x2b1c14, 0, 0.12, 0, 0.65, 0.24, 0.6);
+      b('wood', 0x3d281c, 0, 0.23, 0, 0.68, 0.04, 0.63);
+      for (const sx of [-0.14, 0.14]) {
+        B.cyl('flat', steel, sx, 0.45, 0.02, 0.07, 0.08, 0.38, M, 8, false);
+        b('flat', steelD, sx, 0.28, 0.06, 0.12, 0.08, 0.22);
+        B.cyl('flat', steel, sx, 0.82, 0.01, 0.08, 0.09, 0.4, M, 8, false);
+      }
+      b('flat', steel, 0, 1.22, 0, 0.38, 0.48, 0.26);
+      b('flat', brass, 0, 1.24, 0.132, 0.12, 0.18, 0.012, false);
+      b('flat', steelD, 0, 1.01, 0, 0.34, 0.14, 0.24);
+      for (const sx of [-0.26, 0.26]) {
+        B.sph('flat', steelD, sx, 1.42, 0, 0.11, M, 1, false);
+        B.cyl('flat', steel, sx, 1.15, 0.05, 0.06, 0.065, 0.44, M, 8, false, 0.2);
+        b('flat', steelD, sx * 0.7, 0.92, 0.12, 0.08, 0.08, 0.1);
+      }
+      B.cyl('flat', steel, 0, 1.62, 0, 0.12, 0.12, 0.24, M, 10, false);
+      b('flat', steelD, 0, 1.64, 0.08, 0.22, 0.14, 0.14);
+      b('flat', 0x111214, 0, 1.66, 0.152, 0.16, 0.02, 0.01, false);
+      b('flat', brass, 0, 1.76, 0, 0.02, 0.08, 0.22);
+      B.cyl('flat', 0xbcc4cc, 0, 0.82, 0.18, 0.02, 0.01, 1.1, M, 6, false);
+      b('flat', brass, 0, 1.34, 0.18, 0.26, 0.03, 0.04);
+      B.sph('flat', brass, 0, 1.48, 0.18, 0.035, M, 1, false);
+      b('flat', 0x7a1e28, -0.32, 1.05, 0.08, 0.03, 0.55, 0.38, false, 0.2);
+      b('flat', brass, -0.322, 1.05, 0.08, 0.01, 0.22, 0.16, false, 0.2);
+      break;
+    }
+    case 'm_sarcophagus': {
+      // Полый каменный саркофаг: ступенчатый цоколь, четыре стенки, тёмная полость с костями.
+      const stone = 0x2b2e33, stoneL = 0x3e4249, stoneD = 0x22252a, iron = 0x1c1f23, bone = 0xd9d2bd, boneD = 0xb8ad94;
+      b('flat', stoneD, 0, 0.06, 0, 2.22, 0.12, 1.06);
+      b('flat', stone, 0, 0.16, 0, 2.14, 0.09, 0.99);
+      b('flat', stoneL, 0, 0.225, 0, 2.06, 0.035, 0.93, false);
+      // дно и стенки (полость открыта сверху, крышка лежит на кромках y=0.80)
+      b('flat', stoneD, 0, 0.28, 0, 1.98, 0.1, 0.86);
+      for (const sz of [-0.395, 0.395]) b('flat', stone, 0, 0.55, sz, 1.98, 0.5, 0.09);
+      for (const sx of [-0.93, 0.93]) b('flat', stone, sx, 0.55, 0, 0.12, 0.5, 0.7);
+      // внутренний каменный пол и тёмная обкладка полости
+      b('flat', 0x17181a, 0, 0.335, 0, 1.72, 0.03, 0.62, false);
+      for (const sz of [-0.345, 0.345]) b('flat', 0x1d1f23, 0, 0.56, sz, 1.72, 0.44, 0.012, false);
+      for (const sx of [-0.865, 0.865]) b('flat', 0x1d1f23, sx, 0.56, 0, 0.012, 0.44, 0.62, false);
+      // истлевшая ткань под костями
+      b('flat', 0x4a1e24, 0.18, 0.36, 0, 1.45, 0.025, 0.5, false);
+      b('flat', 0x3d181e, 0.3, 0.375, 0.06, 1.1, 0.02, 0.36, false, 0.08);
+      // череп с глазницами у изголовья
+      B.sph('flat', bone, -0.62, 0.47, 0, 0.135, M, 0.88, false, 1.12, 0.92);
+      B.box('flat', boneD, -0.48, 0.4, 0, 0.16, 0.07, 0.17, M, false);
+      for (const sz of [-0.055, 0.055]) B.sph('flat', 0x14100e, -0.5, 0.5, sz, 0.028, M, 1, false);
+      B.box('flat', 0x14100e, -0.47, 0.44, 0, 0.03, 0.035, 0.045, M, false);
+      // позвоночник
+      B.cyl('flat', boneD, -0.05, 0.42, 0, 0.024, 0.024, 1.05, M, 7, false, 0, Math.PI / 2);
+      // рёбра: дуги из трёх сегментов поперёк тела
+      for (const rx of [-0.28, -0.1, 0.08, 0.26]) {
+        for (const side of [-1, 1]) {
+          const seg = new THREE.CylinderGeometry(0.014, 0.014, 0.24, 6);
+          seg.rotateX(side * 0.85);
+          seg.translate(rx, 0.47, side * 0.17);
+          B.add('flat', seg, M, bone, false);
+          const seg2 = new THREE.CylinderGeometry(0.013, 0.013, 0.2, 6);
+          seg2.rotateX(side * 1.35);
+          seg2.translate(rx, 0.42, side * 0.27);
+          B.add('flat', seg2, M, boneD, false);
+        }
+      }
+      // таз и бедренные кости
+      B.box('flat', boneD, 0.48, 0.42, 0, 0.18, 0.09, 0.3, M, false);
+      for (const sz of [-0.09, 0.09]) {
+        B.cyl('flat', bone, 0.62, 0.41, sz, 0.022, 0.026, 0.42, M, 7, false, 0, Math.PI / 2);
+        B.sph('flat', boneD, 0.82, 0.41, sz, 0.032, M, 1, false);
+      }
+      // резной поясок с зубчиками по кромке
+      b('flat', stoneL, 0, 0.795, 0, 2.04, 0.05, 0.92, false);
+      for (let x = -0.92; x <= 0.92; x += 0.16) {
+        b('flat', stoneL, x, 0.825, 0.43, 0.09, 0.04, 0.05, false);
+        b('flat', stoneL, x, 0.825, -0.43, 0.09, 0.04, 0.05, false);
+      }
+      // стрельчатые ниши с колонками по наружным граням
+      for (const sz of [0.455, -0.455]) {
+        for (const cx of [-0.62, 0, 0.62]) {
+          b('flat', stoneD, cx, 0.53, sz, 0.3, 0.4, 0.03, false);
+          for (const sgn of [-1, 1]) {
+            const arc = new THREE.BoxGeometry(0.19, 0.035, 0.035);
+            arc.rotateZ(sgn * 0.72);
+            arc.translate(cx + sgn * 0.075, 0.735, sz + (sz > 0 ? 0.012 : -0.012));
+            B.add('flat', arc, M, stoneL, false);
+          }
+          for (const sgn of [-1, 1]) b('flat', stoneL, cx + sgn * 0.155, 0.53, sz, 0.035, 0.42, 0.035, false);
+        }
+      }
+      // кованые стяжки
+      for (const cx of [-0.94, 0.94]) {
+        b('flat', iron, cx, 0.53, 0, 0.05, 0.62, 0.9, false);
+        for (const sz of [0.44, -0.44]) B.sph('flat', 0x39404a, cx, 0.53, sz, 0.026, M, 1, false);
+      }
+      // торцы: резной крест
+      for (const sx of [-1.0, 1.0]) {
+        b('flat', stoneD, sx, 0.53, 0, 0.035, 0.5, 0.72, false);
+        b('flat', stoneL, sx, 0.58, 0, 0.05, 0.34, 0.11, false);
+        b('flat', stoneL, sx, 0.66, 0, 0.05, 0.1, 0.36, false);
+      }
+      break;
+    }
+    case 'm_organ': {
+      const mahogany = 0x2e1a12, gold = 0xd4af37, silver = 0xa8b2bc;
+      b('wood', mahogany, 0, 0.6, 0, 1.8, 1.2, 0.85);
+      b('wood', mahogany, 0, 1.22, 0.12, 1.8, 0.08, 0.55);
+      b('flat', 0xf0ede4, 0, 0.82, 0.32, 1.2, 0.06, 0.24);
+      for (let i = -8; i <= 8; i++) {
+        if (i % 3 !== 0) b('flat', 0x111214, i * 0.06, 0.86, 0.28, 0.035, 0.04, 0.14, false);
+      }
+      const nPipes = 15;
+      for (let p = 0; p < nPipes; p++) {
+        const px = -0.7 + (p / (nPipes - 1)) * 1.4;
+        const distFromCenter = Math.abs(p - (nPipes - 1) / 2) / ((nPipes - 1) / 2);
+        // трубы не выше 2.65 м: раньше центральные упирались прямо в потолок
+        const pipeH = 0.78 + (1 - distFromCenter) * 0.62;
+        const mat = p % 2 === 0 ? gold : silver;
+        B.cyl('flat', mat, px, 1.25 + pipeH / 2, -0.15, 0.045, 0.045, pipeH, M, 8, false);
+      }
+      break;
+    }
+    case 'm_astrolabe': {
+      const brass = 0xd4af37, wood = 0x24140b;
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const g = new THREE.CylinderGeometry(0.018, 0.024, 1.2, 6);
+        g.rotateZ(0.28);
+        g.rotateY(a);
+        g.translate(Math.cos(a) * 0.22, 0.58, Math.sin(a) * 0.22);
+        B.add('wood', g, M, wood, false);
+      }
+      b('flat', brass, 0, 1.18, 0, 0.12, 0.14, 0.12);
+      const tube = new THREE.CylinderGeometry(0.05, 0.07, 1.05, 12);
+      tube.rotateX(0.4);
+      tube.translate(0, 1.34, 0.1);
+      B.add('flat', tube, M, brass, false);
+      B.cyl('glass', 0x9ed2e6, 0, 1.54, 0.32, 0.065, 0.065, 0.02, M, 12, false, 0.4);
+      break;
+    }
+    case 'm_cask': {
+      const oak = 0x3d261a, iron = 0x242629;
+      for (const sz of [-0.4, 0.4]) {
+        b('wood', 0x2a180f, 0, 0.22, sz, 1.45, 0.44, 0.18);
+      }
+      B.cyl('wood', oak, 0, 0.88, 0, 0.68, 0.58, 1.25, M, 14, false, Math.PI / 2, 0);
+      for (const z of [-0.5, -0.25, 0.25, 0.5]) {
+        B.torus('flat', iron, 0, 0.88, z, 0.65, 0.022, M);
+      }
+      b('flat', C.BRASS, 0, 0.72, 0.65, 0.04, 0.08, 0.12, false);
+      break;
+    }
+    case 'm_cauldron': {
+      const iron = 0x232629;
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const leg = new THREE.CylinderGeometry(0.022, 0.028, 0.45, 6);
+        leg.rotateZ(0.25);
+        leg.rotateY(a);
+        leg.translate(Math.cos(a) * 0.28, 0.2, Math.sin(a) * 0.28);
+        B.add('flat', leg, M, iron, false);
+      }
+      B.sph('flat', iron, 0, 0.52, 0, 0.42, M, 1, false);
+      B.torus('flat', iron, 0, 0.76, 0, 0.38, 0.04, M, Math.PI / 2);
+      B.cyl('glow', 0x33e66a, 0, 0.68, 0, 0.34, 0.34, 0.04, M, 12, false);
+      B.sph('glow', 0x88ffaa, 0.12, 0.71, 0.08, 0.06, M, 1, false);
+      B.sph('glow', 0x88ffaa, -0.14, 0.71, -0.06, 0.045, M, 1, false);
+      break;
+    }
+    case 'm_draped': {
+      const sheet = 0xe2ded4;
+      b('flat', sheet, 0, 0.55, 0, 1.38, 1.08, 0.98, false);
+      b('flat', 0xcfccc2, 0, 1.08, 0, 1.25, 0.14, 0.88, false);
+      for (const [x, z] of [[-0.65, -0.45], [0.65, -0.45], [-0.65, 0.45], [0.65, 0.45]]) {
+        b('flat', sheet, x, 0.25, z, 0.22, 0.5, 0.22, false);
+      }
+      break;
+    }
     case 'well': case 'loco': case 'car': case 'raft': case 'mound': break;
   }
 }
@@ -672,6 +871,39 @@ export function buildMover(f: Furn, mats: Record<string, THREE.Material>): Mover
       B.box('flat', C.JAM, 0.2, 1.4, 0.068, 0.08, 0.08, 0.006, null, false);
       B.box('flat', 0xf5c84c, 0.38, 1.25, 0.068, 0.07, 0.07, 0.006, null, false);
     }
+  } else if (f.type === 'm_sarcophagus') {
+    // Крышка саркофага: тяжёлая резная плита с лежащим изваянием рыцаря и гербом
+    const lid = 0x44484f, lidL = 0x52565e, lidD = 0x33373d;
+    mover.position.set(0, 0.83, -f.d / 2); // крышка на кромках стенок (y=0.82)
+    B.box('flat', lidD, 0, 0.075, f.d / 2, f.w + 0.06, 0.15, f.d + 0.06, null, false);
+    B.box('flat', lid, 0, 0.155, f.d / 2, f.w + 0.02, 0.045, f.d + 0.02, null, false);
+    // фаска по периметру
+    for (const sz of [-1, 1]) B.box('flat', lidL, 0, 0.185, f.d / 2 + sz * (f.d / 2 - 0.02), f.w - 0.06, 0.035, 0.06, null, false);
+    // лежащее изваяние: подушка, голова в шлеме, скрещённые руки на мече, складки плаща
+    B.box('flat', lidL, -0.82, 0.215, f.d / 2, 0.3, 0.075, 0.5, null, false);
+    B.box('flat', lid, -0.62, 0.235, f.d / 2, 0.28, 0.12, 0.42, null, false);
+    B.sph('flat', lidL, -0.52, 0.275, f.d / 2, 0.135, null, 1, false, 1.15, 1.15);
+    B.box('flat', 0x2b2f34, -0.52, 0.315, f.d / 2, 0.2, 0.045, 0.13, null, false);
+    B.box('flat', lidL, -0.52, 0.352, f.d / 2, 0.055, 0.075, 0.055, null, false);
+    // торс и плащ со складками
+    B.box('flat', lid, -0.1, 0.265, f.d / 2, 0.72, 0.16, 0.52, null, false);
+    for (let i = -2; i <= 2; i++) {
+      B.box('flat', lidD, -0.1 + i * 0.15, 0.342, f.d / 2 + i * 0.035, 0.055, 0.028, 0.46, null, false, i * 0.12);
+    }
+    // ноги в сапогах
+    for (const sz of [-0.11, 0.11]) {
+      B.box('flat', lid, 0.55, 0.245, f.d / 2 + sz, 0.72, 0.12, 0.14, null, false);
+      B.box('flat', lidL, 0.92, 0.238, f.d / 2 + sz, 0.18, 0.1, 0.16, null, false);
+    }
+    // скрещённые руки на рукояти меча
+    for (const s of [-1, 1]) B.box('flat', lidL, -0.12 + s * 0.16, 0.352, f.d / 2 + s * 0.1, 0.36, 0.05, 0.1, null, false, s * 0.5);
+    B.box('flat', 0x6d727a, -0.12, 0.372, f.d / 2, 0.06, 0.045, 0.44, null, false);
+    B.box('flat', 0x8a6a2c, -0.12, 0.375, f.d / 2 - 0.26, 0.06, 0.03, 0.2, null, false);
+    // гербовый щит у ног
+    B.box('flat', 0x2b2f34, 0.86, 0.245, f.d / 2, 0.26, 0.06, 0.3, null, false);
+    B.box('flat', 0x7a1e28, 0.86, 0.278, f.d / 2, 0.18, 0.012, 0.22, null, false);
+    B.box('flat', 0xd4af37, 0.86, 0.285, f.d / 2, 0.04, 0.012, 0.18, null, false);
+    B.box('flat', 0xd4af37, 0.86, 0.285, f.d / 2, 0.14, 0.012, 0.035, null, false);
   } else {
     // крышка сундука на 6 мм выше стенок сундука (стенки доходят до y=0.40)
     mover.position.set(0, 0.412, -f.d / 2);

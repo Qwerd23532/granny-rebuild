@@ -4,7 +4,7 @@ import { randomSeedName } from './game/rng';
 import Menu from './ui/Menu';
 import GameView from './ui/GameView';
 
-const KEY = 'babulya.settings.v1';
+const KEY = 'babulya.settings.v2';
 
 function load(): Settings {
   try {
@@ -12,6 +12,7 @@ function load(): Settings {
     if (raw) {
       const saved = JSON.parse(raw);
       const s = { ...DEFAULT_SETTINGS, ...saved, controls: { ...DEFAULT_SETTINGS.controls, ...(saved.controls || {}) }, touchLayout: { ...DEFAULT_SETTINGS.touchLayout, ...(saved.touchLayout || {}), joystick: { ...DEFAULT_SETTINGS.touchLayout.joystick, ...(saved.touchLayout?.joystick || {}) }, leftClick: { ...DEFAULT_SETTINGS.touchLayout.leftClick, ...(saved.touchLayout?.leftClick || {}) }, rightClick: { ...DEFAULT_SETTINGS.touchLayout.rightClick, ...(saved.touchLayout?.rightClick || {}) }, crouch: { ...DEFAULT_SETTINGS.touchLayout.crouch, ...(saved.touchLayout?.crouch || {}) }, run: { ...DEFAULT_SETTINGS.touchLayout.run, ...(saved.touchLayout?.run || {}) } } } as Settings;
+      s.part = 1; // меню всегда стартует с первой части — вторая открывается кликом по правой половине экрана
       if (!DIFFICULTIES[s.difficulty]) s.difficulty = 'normal';
       if (!SIZES[s.size]) s.size = 'medium';
       if (s.version !== '1.0' && s.version !== '1.1' && s.version !== '1.2') s.version = '1.2';

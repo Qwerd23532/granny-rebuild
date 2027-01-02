@@ -141,6 +141,100 @@ export function ItemIcon({ kind, size = 30 }: { kind: ItemKind; size?: number })
           <path d="M11 12.5l2.5 6M15.5 12.5c2 0 2.5 2 0 3.5s-2 3.5 0 3.5M20 13.5l2 4.5" stroke="#b3123a" strokeWidth="2" strokeLinecap="round" fill="none" />
         </svg>
       );
+    case 'bronze_key':
+      return (
+        <svg {...common}>
+          <circle cx="10" cy="16" r="6" fill="none" stroke={ink} strokeWidth="6" />
+          <circle cx="10" cy="16" r="6" fill="none" stroke={c} strokeWidth="3" />
+          <path d="M16 16h13M25 16v6M29 16v4" fill="none" stroke={ink} strokeWidth="6" strokeLinecap="round" />
+          <path d="M16 16h13M25 16v6M29 16v4" fill="none" stroke={c} strokeWidth="3" strokeLinecap="round" />
+          <circle cx="10" cy="16" r="1.8" fill={ink} />
+        </svg>
+      );
+    case 'bell':
+      return (
+        <svg {...common}>
+          <circle cx="16" cy="6" r="2.6" fill="none" stroke={ink} strokeWidth="2.4" />
+          <path d="M9 21v-6c0-5 3-9 7-9s7 4 7 9v6l2.5 4h-19z" fill={c} stroke={ink} strokeWidth="1.6" strokeLinejoin="round" />
+          <circle cx="16" cy="26.5" r="2.2" fill="#3d3338" stroke={ink} strokeWidth="1.2" />
+          <path d="M12 12c.5-2.5 2-4 4-4.2" fill="none" stroke="#fff3c4" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      );
+    case 'gem':
+      return (
+        <svg {...common}>
+          <path d="M8 10h16l-8 18z" fill={c} stroke={ink} strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M8 10l4-4h8l4 4M12 6l4 4 4-4" fill="#9be7f7" stroke={ink} strokeWidth="1.3" strokeLinejoin="round" />
+          <path d="M16 10v18" stroke="#e8fbff" strokeWidth="1.2" />
+        </svg>
+      );
+    case 'oil':
+      return (
+        <svg {...common}>
+          <path d="M13 7h6v4l3 4v11a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 10 26V15l3-4z" fill={c} stroke={ink} strokeWidth="1.6" strokeLinejoin="round" />
+          <rect x="12" y="4" width="8" height="4" rx="1.2" fill="#8a6a45" stroke={ink} strokeWidth="1.3" />
+          <rect x="12" y="17" width="8" height="7" rx="1.5" fill="#f3e3b8" stroke={ink} strokeWidth="1.1" />
+          <path d="M16 18.2c-1.3 1.5-1.9 2.4-1.9 3.2a1.9 1.9 0 0 0 3.8 0c0-.8-.6-1.7-1.9-3.2z" fill="#6ab04c" />
+        </svg>
+      );
+    case 'pickaxe':
+      return (
+        <svg {...common}>
+          <path d="M7 27L21 10" stroke={ink} strokeWidth="6" strokeLinecap="round" />
+          <path d="M7 27L21 10" stroke="#8a6a45" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M6 8c7-4.5 15-4.5 21 .5M6 8l-1.5 3.5M27 8.5l2 3" fill="none" stroke={ink} strokeWidth="5" strokeLinecap="round" />
+          <path d="M6 8c7-4.5 15-4.5 21 .5M6 8l-1.5 3.5M27 8.5l2 3" fill="none" stroke="#7c8791" strokeWidth="2.6" strokeLinecap="round" />
+        </svg>
+      );
+    case 'rope':
+      return (
+        <svg {...common}>
+          <circle cx="14" cy="16" r="9" fill="none" stroke={ink} strokeWidth="5.4" />
+          <circle cx="14" cy="16" r="9" fill="none" stroke={c} strokeWidth="2.8" />
+          <circle cx="14" cy="16" r="4.5" fill="none" stroke={ink} strokeWidth="4" />
+          <circle cx="14" cy="16" r="4.5" fill="none" stroke="#a8823c" strokeWidth="2" />
+          <path d="M21 22c3.5 2 6 .5 6.5-2" fill="none" stroke={ink} strokeWidth="4.4" strokeLinecap="round" />
+          <path d="M21 22c3.5 2 6 .5 6.5-2" fill="none" stroke={c} strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+      );
+    case 'candle':
+      return (
+        <svg {...common}>
+          <path d="M16 3c2 2.6 3 4.4 3 6.2a3 3 0 1 1-6 0C13 7.4 14 5.6 16 3z" fill="#ffb347" stroke={ink} strokeWidth="1.4" strokeLinejoin="round" />
+          <rect x="12.5" y="12" width="7" height="13" rx="2.5" fill={c} stroke={ink} strokeWidth="1.5" />
+          <path d="M12.5 15c1.2 1.4 1 3-1 3.5M19.5 14c-1 1.6-.6 3 1.2 3.6" fill="none" stroke="#e8d3a0" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M7 28h18M9 25h14" stroke="#8a6a2c" strokeWidth="2.4" strokeLinecap="round" />
+        </svg>
+      );
+    case 'charm':
+      return (
+        <svg {...common}>
+          <circle cx="16" cy="7" r="3" fill="none" stroke={ink} strokeWidth="4.4" />
+          <circle cx="16" cy="7" r="3" fill="none" stroke="#d4af37" strokeWidth="2" />
+          <circle cx="16" cy="17" r="7.5" fill="none" stroke={ink} strokeWidth="5.6" />
+          <circle cx="16" cy="17" r="7.5" fill="none" stroke="#d4af37" strokeWidth="2.8" />
+          <path d="M16 12l3.5 5-3.5 6-3.5-6z" fill={c} stroke={ink} strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M13.8 15.5l2.2 2.2" stroke="#f0e6ff" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      );
+    case 'board':
+      return (
+        <svg {...common}>
+          <path d="M3 11h26l-1.2 9H4.2z" fill={c} stroke={ink} strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M4 16.5h26" stroke="#8a5f36" strokeWidth="1.6" />
+          <path d="M9 11v9M23 11v9" stroke="#6e4525" strokeWidth="2.6" strokeLinecap="round" />
+          <circle cx="9" cy="15.5" r="1.3" fill="#4a5560" /><circle cx="23" cy="15.5" r="1.3" fill="#4a5560" />
+          <path d="M6 22.5h20" stroke={ink} strokeWidth="2" strokeLinecap="round" opacity=".35" />
+        </svg>
+      );
+    case 'scissors': return <svg {...common}><path d="M8 26L24 7M24 26L8 7" stroke={ink} strokeWidth="5" strokeLinecap="round"/><path d="M8 26L24 7M24 26L8 7" stroke="#9aa5ad" strokeWidth="2.5" strokeLinecap="round"/><circle cx="7" cy="26" r="3.5" fill="none" stroke="#d9b446" strokeWidth="2.5"/><circle cx="25" cy="26" r="3.5" fill="none" stroke="#d9b446" strokeWidth="2.5"/></svg>;
+    case 'flaregun': return <svg {...common}><path d="M5 12h21v7H5z" fill={c} stroke={ink} strokeWidth="1.8"/><path d="M6 18l3 10h7l-2-10" fill="#3a2a22" stroke={ink} strokeWidth="1.8"/><path d="M23 9h6v10h-6z" fill="#56606a" stroke={ink} strokeWidth="1.8"/><circle cx="11" cy="21" r="2" fill="#b59a44"/></svg>;
+    case 'flare': return <svg {...common}><path d="M7 17h16v5H7z" fill={c} stroke={ink} strokeWidth="1.8"/><path d="M23 17l6 2.5-6 2.5z" fill="#ffb347" stroke={ink} strokeWidth="1.5"/><path d="M4 16v7h4v-7z" fill="#6b747d" stroke={ink} strokeWidth="1.5"/></svg>;
+    case 'lift_key': return <svg {...common}><circle cx="9" cy="16" r="5" fill="none" stroke={c} strokeWidth="3"/><path d="M14 16h14M22 16v6M28 16v4" stroke={ink} strokeWidth="5" strokeLinecap="round"/><path d="M14 16h14M22 16v6M28 16v4" stroke={c} strokeWidth="2.5" strokeLinecap="round"/></svg>;
+    case 'gear': return <svg {...common}><circle cx="16" cy="16" r="10" fill={c} stroke={ink} strokeWidth="1.8"/><circle cx="16" cy="16" r="4" fill="#3a1e24"/>{Array.from({length:8},(_,i)=><rect key={i} x="14" y="3" width="4" height="5" fill={c} stroke={ink} strokeWidth="1.2" transform={`rotate(${i*45} 16 16)`}/>)}</svg>;
+    case 'fuse': return <svg {...common}><rect x="4" y="11" width="24" height="10" rx="2" fill="#283b33" stroke={ink} strokeWidth="1.6"/><rect x="9" y="13" width="14" height="6" fill={c}/><rect x="2" y="13" width="5" height="6" fill="#9aa5ad" stroke={ink}/><rect x="25" y="13" width="5" height="6" fill="#9aa5ad" stroke={ink}/></svg>;
+    case 'lens': return <svg {...common}><circle cx="14" cy="14" r="8" fill={c} stroke={ink} strokeWidth="1.8"/><circle cx="14" cy="14" r="6" fill="none" stroke="#d4af37" strokeWidth="1.6"/><path d="M20 20l7 7" stroke={ink} strokeWidth="5" strokeLinecap="round"/><path d="M20 20l7 7" stroke="#8a6a45" strokeWidth="2.8" strokeLinecap="round"/></svg>;
+    case 'salt': return <svg {...common}><path d="M8 27l3-18 5 8 3-13 5 23z" fill={c} stroke={ink} strokeWidth="1.6" strokeLinejoin="round"/><path d="M11 9l3 13M19 4l-1 18" stroke="#8fc9d1" strokeWidth="1.5"/></svg>;
     case 'raft_planks':
       return (
         <svg {...common}>
@@ -180,6 +274,45 @@ export function ItemIcon({ kind, size = 30 }: { kind: ItemKind; size?: number })
           <path d="M4 8l8-3 8 3 8-3v19l-8 3-8-3-8 3z" fill={c} stroke={ink} strokeWidth="1.6" strokeLinejoin="round" />
           <path d="M12 5v19M20 8v19" stroke={ink} strokeWidth="1" opacity=".45" />
           <path d="M22 12.5l4 4M26 12.5l-4 4" stroke="#c2183f" strokeWidth="1.9" strokeLinecap="round" />
+        </svg>
+      );
+    case 'plank':
+      return (
+        <svg {...common}>
+          <rect x="3" y="12" width="26" height="8" rx="1.5" fill={c} stroke={ink} strokeWidth="1.6" />
+          <path d="M7 12v8M25 12v8" stroke="#7a4e26" strokeWidth="1.2" />
+          <circle cx="6" cy="16" r="1.1" fill={ink} /><circle cx="26" cy="16" r="1.1" fill={ink} />
+        </svg>
+      );
+    case 'rope_ladder':
+      return (
+        <svg {...common}>
+          <path d="M10 4v24M22 4v24" stroke={c} strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M10 9h12M10 15h12M10 21h12" stroke="#8a5f36" strokeWidth="2.8" strokeLinecap="round" />
+        </svg>
+      );
+    case 'winch_handle':
+      return (
+        <svg {...common}>
+          <rect x="6" y="14" width="12" height="7" rx="1.5" fill="#7c8791" stroke={ink} strokeWidth="1.6" />
+          <path d="M18 17.5h7v-8h5" fill="none" stroke="#9aa5ad" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="26" y="6" width="4" height="7" rx="1.5" fill="#8a6a45" stroke={ink} strokeWidth="1.2" />
+        </svg>
+      );
+    case 'lockpick':
+      return (
+        <svg {...common}>
+          <rect x="4" y="14" width="8" height="5" rx="1.5" fill="#2f3a42" stroke={ink} strokeWidth="1.4" />
+          <path d="M12 16.5h16v-4h3" fill="none" stroke={c} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'smoke':
+      return (
+        <svg {...common}>
+          <rect x="9" y="11" width="14" height="18" rx="3" fill={c} stroke={ink} strokeWidth="1.6" />
+          <rect x="9" y="17" width="14" height="4" fill="#d63a2f" />
+          <rect x="12" y="8" width="8" height="3" rx="1" fill="#5a646e" stroke={ink} strokeWidth="1.2" />
+          <path d="M16 8c-1-3 3-3 2-6" fill="none" stroke="#9aa5ad" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       );
     default:

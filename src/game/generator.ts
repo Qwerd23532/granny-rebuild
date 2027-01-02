@@ -4,18 +4,27 @@ import { CS, WT, GAP, FLOOR_Y, Difficulty, ItemKind, KEY_KINDS, ROUTES, ROUTE_OR
 export type EdgeType =
   | 'wall' | 'arch' | 'door' | 'locked' | 'shelf' | 'carpet' | 'vent' | 'window' | 'exit' | 'garage' | 'tunnel'
   | 'grate' | 'boarded' | 'pass' | 'railgate' | 'clockpass' | 'fridgepass'
-  | 'torchpass' | 'brickpass' | 'riverpass' | 'earth';
+  | 'torchpass' | 'brickpass' | 'riverpass' | 'earth' | 'roofexit'
+  // --- часть 2: новые тайные проходы, которых нет в первой части ---
+  | 'statuepass' | 'fireplacepass' | 'cryptexit' | 'mirrorpass' | 'paintingpass' | 'leverpass' | 'sealpass' | 'liftexit';
 export type RoomType =
   | 'hall' | 'bedroom' | 'granny' | 'kitchen' | 'living' | 'bath' | 'storage' | 'study' | 'sewing' | 'secret' | 'guest'
   | 'garage' | 'bhall' | 'cellar' | 'boiler' | 'workshop'
   | 'attic' | 'dungeon' | 'vault' | 'doll' | 'station' | 'shed' | 'yard'
-  | 'saferoom' | 'sewer' | 'river';
+  | 'saferoom' | 'sewer' | 'river'
+  // --- часть 2: лесной особняк (уникальные готические локации) ---
+  | 'm_foyer' | 'm_hunting' | 'm_ballroom' | 'm_gallery' | 'm_greenhouse' | 'm_library'
+  | 'm_dining' | 'm_alchemy' | 'm_clocktower' | 'm_crypt' | 'm_winevault' | 'm_armory'
+  | 'm_observatory' | 'm_mansard' | 'm_terrace' | 'm_chamber' | 'm_billiards' | 'm_secret'
+  | 'm_catacombs' | 'm_bedroom' | 'm_corridor' | 'm_laundry' | 'm_roof' | 'm_archive' | 'm_mirrorhall' | 'm_ice' | 'm_lift';
 export type FurnType =
   | 'bed' | 'nightstand' | 'wardrobe' | 'dresser' | 'table' | 'sofa' | 'armchair' | 'tv' | 'bookshelf' | 'counter'
   | 'fridge' | 'stove' | 'bathtub' | 'sink' | 'toilet' | 'jars' | 'chest' | 'coatrack' | 'sewing' | 'plant' | 'desk'
   | 'clock' | 'boxes' | 'workbench' | 'barrel' | 'boiler' | 'stairs' | 'stairwell' | 'hatch' | 'ladder' | 'car'
   | 'mannequin' | 'pillory' | 'stonebunk' | 'bones' | 'well' | 'loco' | 'gbed' | 'scarecrow' | 'doghouse' | 'bench'
-  | 'dollhouse' | 'dollshelf' | 'rockinghorse' | 'dolltea' | 'safe' | 'raft' | 'mound';
+  | 'dollhouse' | 'dollshelf' | 'rockinghorse' | 'dolltea' | 'safe' | 'raft' | 'mound'
+  // --- часть 2: мебель лесного особняка ---
+  | 'm_fireplace' | 'm_armor' | 'm_sarcophagus' | 'm_organ' | 'm_astrolabe' | 'm_cask' | 'm_cauldron' | 'm_draped';
 
 export interface Edge {
   key: string;
@@ -30,6 +39,7 @@ export interface Edge {
   open: boolean;
   locked: boolean;
   found: boolean;
+  oiled?: boolean; // часть 2: смазано маслом — открывается бесшумно
 }
 
 export interface Room {
@@ -84,7 +94,12 @@ export interface Item {
 }
 
 export interface Decor {
-  kind: 'picture' | 'carpet' | 'clock' | 'mirror' | 'rug' | 'lamp' | 'torch' | 'brick';
+  kind:
+    | 'picture' | 'carpet' | 'clock' | 'mirror' | 'rug' | 'lamp' | 'torch' | 'brick'
+    // --- часть 2: декорации особняка ---
+    | 'm_chandelier' | 'm_sconce' | 'm_trophy' | 'm_portrait' | 'm_gargoyle'
+    // --- ловушки (часть 2) ---
+    | 'm_crack' | 'm_wire' | 'm_pendulum' | 'm_gas';
   x: number;
   z: number;
   rot: number;
@@ -94,6 +109,23 @@ export interface Decor {
   secretTorch?: boolean; // v1.2: потайной факел в темнице, открывающий комнату с сейфом
   secretBrick?: boolean; // v1.2: indistinguishable brick in the dungeon wall, opens the sewer room
   edgeKey?: string; // грань torchpass/brickpass, связанная с факелом/кирпичом
+}
+
+/** Ловушка особняка (часть 2) */
+export interface TrapDef {
+  kind: 'crack' | 'wire' | 'pendulum' | 'gas';
+  x: number;
+  z: number;
+  level: number;
+  room: number;
+  rot: number;
+  sprung: boolean;
+  cut: boolean;
+  cooldown?: number;
+  /** для обвала: куда проваливаешься */
+  fallLevel: number;
+  fx: number;
+  fz: number;
 }
 
 export interface Level {
@@ -160,6 +192,7 @@ export interface SafeDef {
 
 export interface House {
   seed: string;
+  mansion?: boolean; // часть 2: лесной особняк (3 этажа + подвал)
   full: boolean; // версия 1.1: двор, чердак, темница, станция и прочие тайные места
   v12: boolean; // версия 1.2: пёс во дворе, факел и сейф в темнице, потайной кирпич и канализация с плотом
   diffId: Difficulty['id'];
@@ -173,6 +206,7 @@ export interface House {
   furniture: Furn[];
   items: Item[];
   decor: Decor[];
+  traps: TrapDef[];
   links: Link[];
   linkAt: Map<number, Link[]>;
   exits: ExitDef[];
@@ -202,6 +236,31 @@ export const ROOM_NAMES: Record<RoomType, string> = {
   attic: 'Чердак', dungeon: 'Темница', vault: 'Хранилище варенья', doll: 'Кукольная комната',
   station: 'Заброшенная станция', shed: 'Сарай', yard: 'Задний дворик',
   saferoom: 'Комната с сейфом', sewer: 'Земляной тоннель', river: 'Подземная река',
+  // --- часть 2: лесной особняк ---
+  m_foyer: 'Парадный вестибюль',
+  m_hunting: 'Охотничий зал',
+  m_ballroom: 'Бальный зал',
+  m_gallery: 'Портретная галерея',
+  m_greenhouse: 'Оранжерея',
+  m_library: 'Готическая библиотека',
+  m_dining: 'Рыцарский зал',
+  m_alchemy: 'Лаборатория алхимика',
+  m_clocktower: 'Башенные часы',
+  m_crypt: 'Фамильный склеп',
+  m_winevault: 'Винный погреб',
+  m_armory: 'Оружейная палата',
+  m_observatory: 'Обсерватория',
+  m_mansard: 'Пыльная мансарда',
+  m_terrace: 'Терраса на крыше',
+  m_chamber: 'Покои графини',
+  m_billiards: 'Бильярдный салон',
+  m_secret: 'Тайник реликвий',
+  m_catacombs: 'Катакомбы',
+  m_bedroom: 'Викторианская спальня',
+  m_corridor: 'Галерея особняка',
+  m_laundry: 'Прачечная',
+  m_roof: 'Крыша особняка',
+  m_archive: 'Секретный архив', m_mirrorhall: 'Зеркальная галерея', m_ice: 'Соляной грот', m_lift: 'Камера лифта',
 };
 
 interface FurnSpec {
@@ -261,6 +320,15 @@ export const FURN: Record<FurnType, FurnSpec> = {
   safe: { w: 0.92, d: 0.72, h: 1.28, container: 'door', cpos: [0, 0.56, 0.04] },
   raft: { w: 2.5, d: 3.4, h: 1.9 },
   mound: { w: 1.5, d: 1.2, h: 0.55 },
+  // --- часть 2: мебель лесного особняка ---
+  m_fireplace: { w: 1.6, d: 0.65, h: 1.45, surf: [0, 1.43, 0] },
+  m_armor: { w: 0.75, d: 0.65, h: 1.95 },
+  m_sarcophagus: { w: 2.1, d: 0.95, h: 0.85, container: 'lid', cpos: [0.25, 0.42, 0] },
+  m_organ: { w: 1.8, d: 0.85, h: 2.3 },
+  m_astrolabe: { w: 0.85, d: 0.85, h: 1.55 },
+  m_cask: { w: 1.5, d: 1.4, h: 1.6, surf: [0, 1.56, 0] },
+  m_cauldron: { w: 0.9, d: 0.9, h: 0.95, surf: [0, 0.78, 0] },
+  m_draped: { w: 1.4, d: 1.0, h: 1.15, hide: true },
 };
 
 /**
@@ -308,6 +376,34 @@ const RECIPES: Record<RoomType, FurnType[]> = {
   saferoom: ['boxes', 'chest', 'barrel'],
   sewer: ['barrel', 'boxes', 'workbench', 'chest', 'jars', 'barrel'],
   river: [],
+  // --- часть 2: лесной особняк ---
+  m_foyer: ['m_fireplace', 'bench', 'm_armor', 'chest', 'plant'],
+  m_hunting: ['table', 'armchair', 'chest', 'boxes', 'm_fireplace'],
+  m_ballroom: ['sofa', 'armchair', 'm_organ', 'clock', 'table'],
+  m_gallery: ['bench', 'sofa', 'm_armor', 'chest'],
+  m_greenhouse: ['plant', 'bench', 'table'],
+  m_library: ['bookshelf', 'desk', 'armchair', 'chest', 'clock'],
+  m_dining: ['table', 'bench', 'm_armor', 'chest'],
+  m_alchemy: ['workbench', 'm_cauldron', 'jars', 'boxes', 'desk'],
+  m_clocktower: ['clock', 'boxes', 'workbench'],
+  m_crypt: ['m_sarcophagus', 'bones', 'chest'],
+  m_winevault: ['m_cask', 'barrel', 'boxes', 'jars'],
+  m_armory: ['m_armor', 'chest', 'workbench', 'boxes'],
+  m_observatory: ['m_astrolabe', 'desk', 'bookshelf', 'table'],
+  m_mansard: ['m_draped', 'boxes', 'barrel', 'chest'],
+  m_terrace: ['bench', 'table'],
+  m_roof: ['chest'],
+  m_archive: ['bookshelf', 'desk', 'chest', 'boxes'],
+  m_mirrorhall: ['sofa', 'dresser', 'chest'],
+  m_ice: ['barrel', 'boxes', 'chest'],
+  m_lift: ['workbench', 'chest', 'boxes'],
+  m_chamber: ['bed', 'nightstand', 'wardrobe', 'dresser', 'm_fireplace'],
+  m_billiards: ['table', 'armchair', 'sofa', 'clock'],
+  m_secret: ['chest', 'boxes', 'm_sarcophagus'],
+  m_catacombs: ['m_cask', 'barrel', 'boxes', 'bones'],
+  m_bedroom: ['bed', 'nightstand', 'wardrobe', 'dresser'],
+  m_corridor: ['bench', 'm_armor', 'clock'],
+  m_laundry: ['counter', 'sink', 'boxes'],
 };
 
 export const DIRS: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N E S W
@@ -335,7 +431,9 @@ export function edgePass(e: Edge | undefined, who: 'player' | 'granny', nightmar
   if (!e) return true;
   switch (e.type) {
     case 'arch': case 'carpet': case 'door': case 'pass': return true;
-    case 'shelf': case 'clockpass': case 'fridgepass': case 'torchpass': case 'brickpass': return who === 'player' || e.open;
+    case 'shelf': case 'clockpass': case 'fridgepass': case 'torchpass': case 'brickpass':
+    case 'statuepass': case 'fireplacepass': case 'mirrorpass': case 'paintingpass': case 'leverpass': case 'sealpass':
+      return who === 'player' || e.open;
     case 'locked': return !e.locked;
     case 'vent': return who === 'player' || nightmareHatches;
     case 'grate': return (who === 'player' && !e.locked) || nightmareHatches;
@@ -1738,7 +1836,7 @@ function tryGen(seed: string, diff: Difficulty, size: SizeDef, floor2: boolean, 
   const startCell = scell[1] * W + scell[0];
 
   const house: House = {
-    seed, full, v12, diffId: diff.id, w: W, h: H, levels, rooms, cellRoom, cellLevel, edges, furniture, items, decor, links, linkAt, exits, blocked,
+    seed, full, v12, diffId: diff.id, w: W, h: H, levels, rooms, cellRoom, cellLevel, edges, furniture, items, decor, traps: [], links, linkAt, exits, blocked,
     creaky: new Uint8Array(W * H),
     start: { x: sx, z: sz, yaw: Math.atan2(-dx, -dz) + 0.07, cell: startCell },
     grannyCell: 0, attempt, houseH,
@@ -1793,10 +1891,11 @@ export function validate(house: House): boolean {
         if (house.safeRoom >= 0 && house.cellRoom[ni] === house.safeRoom && !have.has('safe_note')) continue;
         const e = house.edges.get(edgeOf(x, z, d));
         if (e) {
-          if (e.type === 'wall' || e.type === 'window' || e.type === 'exit' || e.type === 'garage' || e.type === 'tunnel' || e.type === 'railgate' || e.type === 'riverpass') continue;
+          if (e.type === 'wall' || e.type === 'window' || e.type === 'exit' || e.type === 'garage' || e.type === 'tunnel' || e.type === 'railgate' || e.type === 'riverpass' || e.type === 'cryptexit' || e.type === 'liftexit' || e.type === 'roofexit') continue;
           if (e.type === 'locked' && !have.has(e.keyKind!)) continue;
           if (e.type === 'grate' && !have.has('screwdriver')) continue;
           if (e.type === 'boarded' && !have.has('hammer')) continue;
+          if (e.type === 'mirrorpass' && !have.has('lens')) continue;
           if (e.type === 'torchpass' && !have.has('safe_note')) continue;
           if (e.type === 'earth' && !have.has('shovel')) continue;
           if (e.type === 'brickpass' && !have.has('safe_note')) continue;

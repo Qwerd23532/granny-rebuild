@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { ControlMap, DEFAULT_CONTROLS, DEFAULT_TOUCH_LAYOUT, DIFFICULTIES, DIFF_ORDER, SIZES, SIZE_ORDER, Settings } from '../game/config';
 import { randomSeedName } from '../game/rng';
 import { DiceIcon } from './Icons';
+import Codex from './Codex';
 import art from '../assets/menu.jpg';
+import mansionArt from '../assets/mansion2.jpg';
 
 interface Props {
   settings: Settings;
@@ -17,9 +19,9 @@ const CONTROLS: [string, string][] = [
   ['Shift', 'бежать — быстро, но громко'],
   ['C', 'красться и ползти в люки (сидя)'],
   ['1–9 / колесо мыши', 'выбрать предмет в руке'],
-  ['ЛКМ / E', 'взять, открыть, спрятаться, лестницы'],
+  ['ЛКМ / E', 'взять, открыть дверь, спрятаться, лестницы (ловушки не мешают)'],
   ['ЛКМ с ключом или инструментом', 'применить выбранный предмет: замок, доски, люк, сундук, выход'],
-  ['ПКМ / R', 'применить выбранное в руке: пирожок съесть, варенье бросить, выстрелить из арбалета'],
+  ['ПКМ / R', 'применить предмет в руке: съесть пирожок, бросить варенье, выстрелить — и обезвредить ловушку у прохода'],
   ['ЛКМ (удерж.)', 'освободиться из капкана (наведись на него)'],
   ['F', 'фонарик (в темноте)'],
   ['M', 'план этажа'],
@@ -248,23 +250,66 @@ export function SettingsFields({ settings, onChange, inGame = false }: { setting
 
 export default function Menu({ settings, onChange, onPlay }: Props) {
   const [tab, setTab] = useState<'none' | 'how' | 'opts'>('none');
+  const [guide,setGuide]=useState(false);
+  const isP2 = settings.part === 2;
+  // При каждом открытии меню игра всегда начинается с первой части.
+  useEffect(() => {
+    if (settings.part !== 1) onChange({ ...settings, part: 1 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const diff = DIFFICULTIES[settings.difficulty];
   const size = SIZES[settings.size];
   const seg = (on: boolean) => `min-h-[48px] rounded-lg border-2 border-ink px-2 py-1.5 text-center text-sm font-bold leading-tight transition-colors ${on ? 'bg-jam text-linen shadow-[2px_2px_0_#3a1e24]' : 'bg-white/70 hover:bg-white'}`;
   const sub = (on: boolean) => `mt-0.5 block text-[11px] font-medium ${on ? 'text-linen/85' : 'text-ink-soft'}`;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-linen">
-      <img src={art} alt="" className="absolute inset-0 h-full w-full object-cover object-right" />
-      <div className="absolute inset-0 bg-gradient-to-r from-linen via-linen/75 to-transparent max-lg:from-linen/95 max-lg:via-linen/85 max-lg:to-linen/40" />
+    <div
+      className={`relative h-full w-full overflow-hidden ${isP2 ? 'menu-dark bg-[#0d1620]' : 'bg-linen'}`}
+    >
+      <img src={art} alt="" aria-hidden
+        className={`absolute inset-0 h-full w-full object-cover object-right transition-opacity duration-700 ${isP2 ? 'opacity-0' : 'opacity-100'}`} />
+      <img src={mansionArt} alt="" aria-hidden
+        className={`absolute inset-0 h-full w-full object-cover object-right transition-opacity duration-700 ${isP2 ? 'opacity-100' : 'opacity-0'}`} />
+      <div className={`absolute inset-0 transition-colors duration-700 ${isP2
+        ? 'bg-gradient-to-r from-[#0d1620] via-[#0d1620]/80 to-transparent max-lg:from-[#0d1620]/95 max-lg:via-[#0d1620]/85 max-lg:to-[#0d1620]/50'
+        : 'bg-gradient-to-r from-linen via-linen/75 to-transparent max-lg:from-linen/95 max-lg:via-linen/85 max-lg:to-linen/40'}`} />
 
       <div className="scroll-soft relative z-10 h-full overflow-y-auto">
-        <main className="flex min-h-full w-full max-w-[680px] flex-col justify-center gap-4 px-5 py-5 sm:px-10">
+        <main className={`flex min-h-full w-full max-w-[680px] flex-col justify-center gap-4 px-5 py-5 sm:px-10 ${isP2 ? 'text-[#e8e2d2]' : ''}`}>
           <header>
-            <p className="mb-1 text-xs font-bold uppercase tracking-[0.22em] text-ink-soft">Granny Rebuild</p>
-            <h1 className="title-jam text-[clamp(3.4rem,11vw,7rem)]">GRANNY REBUILD</h1>
-            <p className="mt-1 font-hand text-[clamp(1.3rem,3vw,1.8rem)] leading-tight text-ink">Никто не уйдёт голодным.</p>
+            <p className={`mb-1 text-xs font-bold uppercase tracking-[0.22em] ${isP2 ? 'text-[#c9a044]' : 'text-ink-soft'}`}>
+              Granny Rebuild · Часть {isP2 ? '2' : '1'}
+            </p>
+            <h1 className="title-jam text-[clamp(3rem,10vw,6.4rem)] leading-[0.92]">
+              {isP2 ? <>ЛЕСНОЙ<br />ОСОБНЯК</> : 'GRANNY REBUILD'}
+            </h1>
+            <p className={`mt-2 font-hand text-[clamp(1.3rem,3vw,1.8rem)] leading-tight ${isP2 ? 'text-[#c9a044]' : 'text-ink'}`}>
+              {isP2 ? 'Особняк помнит каждого, кто в нём остался.' : 'Никто не уйдёт голодным.'}
+            </p>
+            <p className={`mt-1 max-w-[30rem] text-sm ${isP2 ? 'text-[#9fb0c0]' : 'text-ink-soft'}`}>
+              {isP2
+                ? 'Три этажа, крыша и катакомбы. Пять побегов, тайные рычаги, ловушки и ракетница. Часть выбирается кнопками ниже.'
+                : 'Классика: дом бабули, двор, чердак, темница и станция. Выбери часть кнопками ниже — у каждой свой дом и свои побеги.'}
+            </p>
           </header>
+
+          <div className="part-picker" role="radiogroup" aria-label="Выбор части игры">
+            {([1, 2] as const).map((p) => {
+              const on = settings.part === p;
+              return (
+                <button key={p} type="button" role="radio" aria-checked={on}
+                  onClick={() => onChange({ ...settings, part: p })}
+                  className={`part-card ${on ? 'is-on' : ''} ${p === 2 ? 'is-two' : 'is-one'}`}>
+                  <span className="part-num">{p}</span>
+                  <span className="part-text">
+                    <b>{p === 1 ? 'Дом бабули' : 'Лесной особняк'}</b>
+                    <small>{p === 1 ? 'Двор · чердак · темница · станция' : '3 этажа · крыша · катакомбы · 5 побегов'}</small>
+                  </span>
+                  <span className="part-tick" aria-hidden>{on ? '●' : '○'}</span>
+                </button>
+              );
+            })}
+          </div>
 
           <section className="sticker overflow-hidden">
             <div className="gingham h-3 border-b-2 border-ink" />
@@ -287,7 +332,7 @@ export default function Menu({ settings, onChange, onPlay }: Props) {
               </fieldset>
 
               <fieldset>
-                <legend className="mb-2 text-sm font-bold uppercase tracking-wider text-ink-soft">Дом</legend>
+                <legend className="mb-2 text-sm font-bold uppercase tracking-wider text-ink-soft">{isP2 ? 'Особняк' : 'Дом'}</legend>
                 <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Размер дома">
                   {SIZE_ORDER.map((id) => {
                     const s = SIZES[id];
@@ -295,24 +340,30 @@ export default function Menu({ settings, onChange, onPlay }: Props) {
                     return (
                       <button key={id} type="button" role="radio" aria-checked={on} onClick={() => onChange({ ...settings, size: id })} className={seg(on)}>
                         {s.name}
-                        <span className={sub(on)}>{s.w}×{s.h} клеток</span>
+                        <span className={sub(on)}>{isP2
+                          ? ({ small: '10×9 · компактный', medium: '13×9 · классический', large: '17×9 · огромный' } as Record<string, string>)[id]
+                          : `${s.w}×${s.h} клеток`}</span>
                       </button>
                     );
                   })}
                 </div>
-                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Версия дома">
-                  {([['1.0', 'Старая версия: только дом и подвал'], ['1.1', 'Двор, сарай, чердак, темница, станция, поезд'], ['1.2', 'Пёс и варенье, факел и сейф, кирпич и земляные тоннели с плотом, люки на Кошмаре']] as const).map(([v, desc]) => {
-                    const on = settings.version === v;
-                    return (
-                      <button key={v} type="button" role="radio" aria-checked={on} onClick={() => onChange({ ...settings, version: v })} className={seg(on)}>
-                        Версия {v}{v === '1.2' ? ' ★' : ''}
-                        <span className={sub(on)}>{desc}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                {settings.part === 1 && (
+                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Версия дома">
+                    {([['1.0', 'Старая версия: только дом и подвал'], ['1.1', 'Двор, сарай, чердак, темница, станция, поезд'], ['1.2', 'Пёс и варенье, факел и сейф, кирпич и земляные тоннели с плотом, люки на Кошмаре']] as const).map(([v, desc]) => {
+                      const on = settings.version === v;
+                      return (
+                        <button key={v} type="button" role="radio" aria-checked={on} onClick={() => onChange({ ...settings, version: v })} className={seg(on)}>
+                          Версия {v}{v === '1.2' ? ' ★' : ''}
+                          <span className={sub(on)}>{desc}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  <Toggle label="Второй этаж" hint={`Ещё ${size.w2}×${size.h2} клеток наверху. Подвал есть всегда.`} checked={settings.floor2} onChange={(v) => onChange({ ...settings, floor2: v })} />
+                  {settings.part === 1 && (
+                    <Toggle label="Второй этаж" hint={`Ещё ${size.w2}×${size.h2} клеток наверху. Подвал есть всегда.`} checked={settings.floor2} onChange={(v) => onChange({ ...settings, floor2: v })} />
+                  )}
                   <Toggle label="Темнота" hint="Кромешная ночь и барахлящий фонарик (F)." checked={settings.dark} onChange={(v) => onChange({ ...settings, dark: v })} />
                 </div>
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -334,23 +385,45 @@ export default function Menu({ settings, onChange, onPlay }: Props) {
                 <p className="mt-1.5 text-xs text-ink-soft">Один сид при тех же сложности, размере и этажах — один и тот же дом.</p>
               </div>
 
-              <button type="button" className="btn btn-jam !min-h-[56px] text-xl" onClick={onPlay}>Проснуться у бабули</button>
+              <button type="button" className="btn btn-jam !min-h-[56px] text-xl" onClick={onPlay}>
+                {settings.part === 2 ? 'Войти в лесной особняк' : 'Проснуться у бабули'}
+              </button>
 
               <div className="flex gap-2">
                 <button type="button" className="btn flex-1 !min-h-[40px] text-sm" aria-expanded={tab === 'how'} onClick={() => setTab(tab === 'how' ? 'none' : 'how')}>Как играть</button>
                 <button type="button" className="btn flex-1 !min-h-[40px] text-sm" aria-expanded={tab === 'opts'} onClick={() => setTab(tab === 'opts' ? 'none' : 'opts')}>Настройки</button>
+                <button type="button" className="btn flex-1 !min-h-[40px] text-sm" onClick={()=>setGuide(true)}>Справочник</button>
               </div>
 
               {tab === 'how' && (
                 <div className="pop grid gap-3 border-t-2 border-dashed border-ink/30 pt-4">
-                  <p className="font-hand text-xl leading-snug">Ты проснулся на даче. Выбраться можно тремя путями — хватит любого одного.</p>
-                  <ul className="grid gap-1 text-sm">
-                    <li><b>Входная дверь</b> — снять замок, оторвать доски, перекусить сигнализацию.</li>
-                    <li><b>Машина деда в гараже</b> — ключ зажигания, бензин, аккумулятор.</li>
-                    <li><b>Подземный ход в подвале</b> — разбить кладку молотком, снять решётку.</li>
-                    {settings.version !== '1.0' && <li><b>Паровоз деда на станции</b> — уголь, ключ машиниста и рычаг регулятора (в v1.2 могут лежать где угодно).</li>}
-                    {settings.version === '1.2' && <li><b>Плот в земляных тоннелях (v1.2)</b> — найти потайной кирпич в темнице, отпереть люк ключом от канализации, прокопать земляные стены, собрать доски, канат и парус и уплыть по подземной реке!</li>}
-                  </ul>
+                  <p className="font-hand text-xl leading-snug">
+                    {settings.part === 2
+                      ? 'Ты очнулся в лесном особняке: 3 этажа, крыша и подвал. Пять путей побега — хватит любого одного.'
+                      : 'Ты проснулся на даче. Выбраться можно тремя путями — хватит любого одного.'}
+                  </p>
+                  {settings.part === 2 ? (
+                    <>
+                      <ul className="grid gap-1 text-sm">
+                        <li><b>Главная дверь (1 этаж, прихожая)</b> — снять навесной замок, оторвать доски, перекусить провод сигнализации, вставить ручку.</li>
+                        <li><b>Заваленный проход (подвал)</b> — разбить кирпичную кладку молотком, открутить болты и перепилить цепь.</li>
+                        <li><b>Крыша</b> — бронзовый ключ открывает люк с 3 этажа; наверху в сундуках доска-мостик и верёвочная лестница.</li>
+                        <li><b>Тайный склеп</b> — слеза графини → кирка → канат.</li>
+                        <li><b>Гидравлический лифт</b> — ключ из архива → шестерня → предохранитель в камере лифта.</li>
+                      </ul>
+                      <div className="rounded-lg border-2 border-ink bg-sun/35 px-3 py-2 text-xs leading-relaxed">
+                        <b className="uppercase tracking-wider text-jam">Новое в части 2:</b> <b>арбалет деда</b> спрятан в тайнике за книжным шкафом на 2 этаже (ЛКМ/ПКМ — выстрел, оглушает бабку); <b>отмычка</b> вскрывает один любой замок или сундук без ключа; <b>дымовая шашка</b> (ПКМ) на несколько секунд оглушает бабку рядом, если бросить её под ноги. Запертые и заколоченные двери, завинченные люки, запертые сундуки, потайные комнаты за ковром, шкафом и старинными часами, люки под ковром и на кухне — всё это в особняке.
+                      </div>
+                    </>
+                  ) : (
+                    <ul className="grid gap-1 text-sm">
+                      <li><b>Входная дверь</b> — снять замок, оторвать доски, перекусить сигнализацию.</li>
+                      <li><b>Машина деда в гараже</b> — ключ зажигания, бензин, аккумулятор.</li>
+                      <li><b>Подземный ход в подвале</b> — разбить кладку молотком, снять решётку.</li>
+                      {settings.version !== '1.0' && <li><b>Паровоз деда на станции</b> — уголь, ключ машиниста и рычаг регулятора (в v1.2 могут лежать где угодно).</li>}
+                      {settings.version === '1.2' && <li><b>Плот в земляных тоннелях (v1.2)</b> — найти потайной кирпич в темнице, отпереть люк ключом от канализации, прокопать земляные стены, собрать доски, канат и парус и уплыть по подземной реке!</li>}
+                    </ul>
+                  )}
                   {settings.version === '1.2' && (
                     <div className="rounded-lg border-2 border-ink bg-sun/35 px-3 py-2 text-xs leading-relaxed">
                       <b className="uppercase tracking-wider text-jam">Новое в версии 1.2:</b> во дворе бегает <b>пёс</b> — отвлекай его брошенной <b>банкой варенья</b> (ПКМ), и он побежит к остаткам банки (на Кошмаре вылизывает быстрее!); в <b>темнице</b> один из факелов опускается и открывает тайную комнату с <b>сейфом</b> (пароль записан на листочке в случайном месте дома, листочек остаётся лежать на месте); один кирпич в стене темницы чуть отличается — нажми на него, за стеной люк на замке, а за ним <b>земляные тоннели</b> с рекой и плотом (земляные стены и кучи земли прокапываются лопатой); а на сложности <b>Кошмар</b> Бабуля научилась пролезать в люки!
@@ -384,6 +457,7 @@ export default function Menu({ settings, onChange, onPlay }: Props) {
           </section>
         </main>
       </div>
+      {guide && <Codex part={settings.part} onClose={()=>setGuide(false)}/>}
     </div>
   );
 }

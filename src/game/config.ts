@@ -91,7 +91,11 @@ export type ItemKind =
   | 'hammer' | 'wrench' | 'saw'
   | 'jam' | 'pie' | 'crossbow' | 'bolt' | 'map' | 'screwdriver' | 'chestkey'
   | 'shed_key' | 'crank' | 'coal' | 'loco_key' | 'regulator' | 'depot_key' | 'shovel'
-  | 'safe_note' | 'raft_planks' | 'raft_rope' | 'raft_sail' | 'sewer_key';
+  | 'safe_note' | 'raft_planks' | 'raft_rope' | 'raft_sail' | 'sewer_key'
+  // --- часть 2: лесной особняк ---
+  | 'plank' | 'rope_ladder' | 'winch_handle' | 'lockpick' | 'smoke'
+  | 'bronze_key' | 'bell' | 'gem' | 'oil'
+  | 'pickaxe' | 'rope' | 'candle' | 'charm' | 'board' | 'scissors' | 'flaregun' | 'flare' | 'lift_key' | 'gear' | 'fuse' | 'lens' | 'salt';
 
 export const KEY_KINDS: ItemKind[] = ['key_red', 'key_blue', 'key_green', 'key_yellow', 'key_purple', 'key_orange'];
 
@@ -132,12 +136,36 @@ export const ITEM_INFO: Record<ItemKind, { name: string; color: string; acc: str
   raft_rope: { name: 'Канат для плота', color: '#c9a45a', acc: 'канат для плота' },
   raft_sail: { name: 'Парус для плота', color: '#f3e9d2', acc: 'парус для плота' },
   sewer_key: { name: 'Ключ от канализации', color: '#3f8f7a', acc: 'ключ от канализации' },
+  plank: { name: 'Доска-мостик', color: '#b07a45', acc: 'доску-мостик' },
+  rope_ladder: { name: 'Верёвочная лестница', color: '#c9a45a', acc: 'верёвочную лестницу' },
+  winch_handle: { name: 'Ручка лебёдки', color: '#8a6a45', acc: 'ручку лебёдки' },
+  lockpick: { name: 'Отмычка', color: '#4fc3d9', acc: 'отмычку' },
+  smoke: { name: 'Дымовая шашка', color: '#8d9aa5', acc: 'дымовую шашку' },
+  bronze_key: { name: 'Бронзовый ключ', color: '#c98a2e', acc: 'бронзовый ключ' },
+  bell: { name: 'Старинный колокол', color: '#d9a441', acc: 'старинный колокол' },
+  gem: { name: 'Слеза графини', color: '#4fc3d9', acc: 'слезу графини' },
+  oil: { name: 'Флакон масла', color: '#a8b04a', acc: 'флакон масла' },
+  pickaxe: { name: 'Кирка', color: '#7c8791', acc: 'кирку' },
+  rope: { name: 'Канат', color: '#c9a45a', acc: 'канат' },
+  candle: { name: 'Церковная свеча', color: '#f5e6c0', acc: 'церковную свечу' },
+  charm: { name: 'Оберег графини', color: '#8e5bd0', acc: 'оберег графини' },
+  board: { name: 'Длинная доска', color: '#c4935f', acc: 'длинную доску' },
+  scissors: { name: 'Ножницы', color: '#d9b446', acc: 'ножницы' },
+  flaregun: { name: 'Ракетница', color: '#e36742', acc: 'ракетницу' },
+  flare: { name: 'Сигнальная ракета', color: '#ff844d', acc: 'сигнальную ракету' },
+  lift_key: { name: 'Ключ от лифта', color: '#64b8a8', acc: 'ключ от лифта' },
+  gear: { name: 'Латунная шестерня', color: '#b59a44', acc: 'латунную шестерню' },
+  fuse: { name: 'Предохранитель', color: '#8fd0a8', acc: 'предохранитель' },
+  lens: { name: 'Кварцевая линза', color: '#a8dce4', acc: 'кварцевую линзу' },
+  salt: { name: 'Соляной кристалл', color: '#d4e5dc', acc: 'соляной кристалл' },
 };
 
-export type RouteId = 'door' | 'car' | 'tunnel' | 'train' | 'raft';
+export type RouteId = 'door' | 'car' | 'tunnel' | 'train' | 'raft' | 'roof' | 'crypt' | 'lift';
 export const ROUTE_ORDER: RouteId[] = ['door', 'car', 'tunnel'];
 export const ROUTE_ORDER_11: RouteId[] = ['door', 'car', 'tunnel', 'train'];
 export const ROUTE_ORDER_12: RouteId[] = ['door', 'car', 'tunnel', 'train', 'raft'];
+/** Часть 2 — лесной особняк: главная дверь, заваленный проход в подвале, спуск с крыши и тайный ход в склепе. */
+export const ROUTE_ORDER_MANSION: RouteId[] = ['door', 'tunnel', 'roof', 'crypt', 'lift'];
 
 export const ROUTES: Record<RouteId, { name: string; where: string; items: ItemKind[]; go: string; done: Partial<Record<ItemKind, string>> }> = {
   door: {
@@ -164,9 +192,32 @@ export const ROUTES: Record<RouteId, { name: string; where: string; items: ItemK
       raft_sail: 'Парус поднят — плот готов к отплытию!',
     },
   },
+  roof: {
+    name: 'Побег с крыши', where: 'крыша особняка (люк с 3 этажа, бронзовый ключ)', items: ['plank', 'rope_ladder'], go: 'Подняться на крышу, переложить доску через пролом и скинуть верёвочную лестницу вниз!',
+    done: {
+      plank: 'Доска перекинута через пролом в настиле крыши.',
+      rope_ladder: 'Верёвочная лестница сброшена с карниза вниз по стене. Путь свободен!',
+    },
+  },
+  crypt: {
+    name: 'Склеп графини', where: 'подвал · тайная усыпальница (за статуей)',
+    items: ['gem', 'pickaxe', 'rope'],
+    go: 'Вставить слезу в глаз статуи, разбить печать и спуститься по канату в катакомбы!',
+    done: {
+      gem: 'Слеза графини встала в глаз статуи — камера щёлкнула, плита качнулась!',
+      pickaxe: 'Каменная плита разбита киркой! За ней — колодец вниз.',
+      rope: 'Канат закреплён на кованом крюке. Путь вниз свободен!',
+    },
+  },
+  lift: {
+    name: 'Гидравлический лифт', where: 'подвал · секретная камера лифта',
+    items: ['lift_key', 'gear', 'fuse'],
+    go: 'Запустить лифт и уехать в лесной тоннель!',
+    done: { lift_key: 'Ключ повернулся — кабина разблокирована.', gear: 'Шестерня установлена. Механизм работает!', fuse: 'Предохранитель вставлен — лифт готов к запуску.' },
+  },
 };
 
-export const LOUD_ITEMS: ItemKind[] = ['crowbar', 'hammer'];
+export const LOUD_ITEMS: ItemKind[] = ['crowbar', 'hammer', 'pickaxe'];
 
 export type VersionId = '1.0' | '1.1' | '1.2';
 
@@ -194,15 +245,18 @@ export interface TouchLayout {
 }
 
 export const DEFAULT_TOUCH_LAYOUT: TouchLayout = {
-  joystick: { x: 5, y: 68, size: 132, opacity: 0.48 },
-  leftClick: { x: 79, y: 75, size: 62, opacity: 0.88 },
-  rightClick: { x: 88, y: 59, size: 62, opacity: 0.88 },
-  crouch: { x: 70, y: 59, size: 62, opacity: 0.88 },
-  run: { x: 70, y: 77, size: 62, opacity: 0.88 },
+  // Сетка 2×2 справа и стик слева — кнопки не перекрывают друг друга даже на 360 px.
+  joystick: { x: 18, y: 76, size: 124, opacity: 0.5 },
+  leftClick: { x: 84, y: 76, size: 62, opacity: 0.9 },
+  rightClick: { x: 84, y: 54, size: 62, opacity: 0.9 },
+  crouch: { x: 58, y: 54, size: 58, opacity: 0.9 },
+  run: { x: 58, y: 76, size: 58, opacity: 0.9 },
 };
 
 export interface Settings {
   touchLayout: TouchLayout;
+  /** Часть игры: 1 — классический дом бабки, 2 — лесной особняк (3 этажа + подвал). */
+  part: 1 | 2;
   version: VersionId;
   difficulty: DifficultyId;
   seed: string;
@@ -220,6 +274,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  part: 1,
   version: '1.2',
   difficulty: 'normal',
   seed: '',

@@ -3,6 +3,7 @@ import { DIFFICULTIES, ITEM_INFO, ItemKind, ROUTES, RouteId, Settings } from '..
 import { Game, HudState } from '../game/game';
 import { DogIcon, EyeIcon, ItemIcon } from './Icons';
 import { SettingsFields } from './Menu';
+import Codex from './Codex';
 
 interface Props {
   settings: Settings;
@@ -12,9 +13,13 @@ interface Props {
 }
 
 const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-const ROUTE_SHORT: Record<RouteId, string> = { door: 'Дверь', car: 'Машина', tunnel: 'Подвал', train: 'Поезд', raft: 'Плот' };
+const ROUTE_SHORT: Record<RouteId, string> = { door: 'Дверь', car: 'Машина', tunnel: 'Подвал', train: 'Поезд', raft: 'Плот', roof: 'Крыша', crypt: 'Склеп', lift: 'Лифт' };
 const SHORT_USE: Partial<Record<ItemKind, string>> = {
   jam: 'ПКМ — бросить', pie: 'ПКМ — съесть', crossbow: 'ПКМ — выстрел',
+  smoke: 'ПКМ — бросить (оглушает рядом)', lockpick: 'ЛКМ по двери/сундуку',
+  bell: 'ПКМ — бросить (звон-приманка)', gem: 'ЛКМ по статуе в склепе',
+  oil: 'ПКМ — смазать дверь/люк', bronze_key: 'ЛКМ по люку на крыше',
+  scissors:'ПКМ по растяжке', flaregun:'ПКМ — выстрел', flare:'Боеприпас ракетницы', salt:'ПКМ по газовой плите', lens:'ЛКМ по зеркалу', board:'ПКМ по провалу', candle:'ПКМ — зажечь', charm:'ПКМ — активировать',
   screwdriver: 'ЛКМ по люку', chestkey: 'ЛКМ по сундуку', hammer: 'ЛКМ по доскам',
   shovel: 'ЛКМ по грядке, куче и земляной стене', crank: 'ЛКМ по колодцу', depot_key: 'ЛКМ по люку', sewer_key: 'ЛКМ по люку',
   raft_planks: 'ЛКМ по плоту', raft_rope: 'ЛКМ по плоту', raft_sail: 'ЛКМ по плоту',
@@ -25,6 +30,9 @@ const WIN_TEXT: Record<RouteId, string> = {
   tunnel: 'Ты вылез из подземного хода посреди огорода, весь в паутине и кирпичной пыли. В доме гремят кастрюли. Беги.',
   train: 'Паровоз деда дал протяжный гудок, вышиб ворота тоннеля и вынес тебя на свет. Где-то позади бабуля бежит по шпалам с половником и кричит: «Шарфик! Шарфик надень!»',
   raft: 'Ты оттолкнулся от причала, и плот с парусом поплыл по подземной реке в темноту. Вода шумит, фонарь качается — а впереди, кажется, свет!',
+  roof: 'Верёвочная лестница качнулась под ногами. Ты соскользнул с крыши особняка в ночной лес — позади в окне ещё долго горел свет... и раздавалось сердитое «ПИРОЖКИ!»',
+  lift: 'Кабина скрипнула, шестерни провернулись — и лифт увёз тебя в лесной тоннель. Бабуля осталась наверху, у закрытой решётки.',
+  crypt: 'Ты спустился по канату в заброшенный подземный колодец. Каменная плита с грохотом упала за спиной, и в тишине остался только твой шаг. Ты вышел к реке — и ушёл.',
 };
 
 function SafeModal({ game, hasNote }: { game: Game; hasNote: boolean }) {
@@ -306,6 +314,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
   const [error, setError] = useState<string | null>(null);
   const [showMap, setShowMap] = useState(settings.minimap);
   const [copied, setCopied] = useState(false);
+  const [guide,setGuide]=useState(false);
   const initial = useRef(settings);
   const phaseRef = useRef<string>('intro');
   const [touch] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches);
@@ -395,6 +404,8 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
                 {hud.crouch && <div className="hud-text px-1 text-xs font-bold uppercase tracking-wider text-grass">крадёшься — тихо</div>}
                 {hud.dark && <div className={`hud-text px-1 text-xs font-bold ${hud.flashDead ? 'text-jam' : ''}`}>Фонарик: {hud.flashDead ? 'барахлит!' : hud.light ? 'включён' : 'выключен'} (F)</div>}
                 {hud.boost > 0 && <div className="rounded-full border-2 border-ink bg-sun px-2 py-0.5 text-xs font-bold text-ink">Пирожок: бег без усталости {Math.ceil(hud.boost)} с</div>}
+                {hud.candle > 0 && <div className="rounded-full border-2 border-ink bg-sun px-2 py-0.5 text-xs font-bold text-ink">Свеча горит: {Math.ceil(hud.candle)} с</div>}
+                {hud.charm > 0 && <div className="rounded-full border-2 border-ink bg-[#8e5bd0] px-2 py-0.5 text-xs font-bold text-white">Оберег: тихо · {Math.ceil(hud.charm)} с</div>}
               </div>
 
               {/* глаз бабули */}
@@ -482,8 +493,65 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
                 </div>
               )}
 
+              {touch && playing && (
+                <div className="pointer-events-none absolute left-2 top-2 z-30 grid gap-1">
+                  <div className="sticker flex items-center gap-1.5 px-2 py-1 text-ink">
+                    {hud.granny ? (
+                      <span className="flex gap-1" aria-label={`День ${hud.day} из ${hud.maxDays}`}>
+                        {Array.from({ length: hud.maxDays }, (_, i) => (
+                          <span key={i} className={`size-2.5 rounded-full border-2 border-ink ${i < hud.day - 1 ? 'bg-ink/30' : i === hud.day - 1 ? 'bg-jam' : 'bg-white'}`} />
+                        ))}
+                      </span>
+                    ) : <span className="text-[10px] font-bold uppercase text-grass">без бабки</span>}
+                    <span className="border-l-2 border-ink/20 pl-1.5 text-[11px] font-bold tabular-nums">{fmt(hud.time)}</span>
+                  </div>
+                  <div className="hud-text max-w-[58vw] truncate px-1 text-[11px] font-bold">{hud.level} · {hud.room}</div>
+                  <div className="flex items-center gap-1.5 px-1">
+                    <span className="hud-text text-[9px] font-bold uppercase tracking-wider">бег</span>
+                    <div className="h-2.5 w-24 overflow-hidden rounded-full border-2 border-ink bg-linen/80">
+                      <div className={`h-full transition-[width] duration-150 ${hud.stamina < 0.3 ? 'bg-jam' : 'bg-sun'}`} style={{ width: `${hud.stamina * 100}%` }} />
+                    </div>
+                  </div>
+                </div>
+              )}
+              {/* сенсор: инвентарь и подсказки сверху, низ отдан стика и кнопок */}
+              {touch && playing && (
+                <div className="pointer-events-none absolute inset-x-0 top-[86px] z-30 grid justify-items-center gap-1.5 px-2">
+                  {hud.prompt && !hud.trapCaught && (
+                    <div className={`max-w-[94vw] rounded-full border-2 px-3 py-1 text-center text-[12px] font-bold leading-tight shadow-[2px_2px_0_#3a1e24] ${hud.canUse ? 'border-ink bg-linen/95 text-ink' : 'border-ink/60 bg-linen/85 text-ink-soft'}`}>
+                      {hud.prompt}
+                    </div>
+                  )}
+                  {hud.inv.length > 0 && (
+                    <div className="scroll-soft pointer-events-auto flex max-w-[96vw] items-center gap-1.5 overflow-x-auto rounded-xl border-2 border-ink bg-linen/92 px-2 py-1.5 shadow-[2px_2px_0_#3a1e24]">
+                      {hud.inv.map((it, i) => (
+                        <button key={it.kind} type="button" onClick={() => game.selectSlot(i)}
+                          className={`relative grid size-10 shrink-0 place-items-center rounded-lg border-2 text-ink ${i === hud.sel ? 'border-jam bg-sun' : 'border-ink/25 bg-white/70'}`}
+                          aria-label={ITEM_INFO[it.kind].name}>
+                          <ItemIcon kind={it.kind} size={26} />
+                          {it.n > 1 && <span className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full border-2 border-ink bg-sun text-[11px] font-bold">{it.n}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {hud.inv.length > 0 && (
+                    <div className="max-w-[94vw] truncate rounded-full border-2 border-ink bg-linen/90 px-3 py-0.5 text-[11px] font-bold text-ink">
+                      {ITEM_INFO[hud.inv[hud.sel]?.kind ?? hud.inv[0].kind].name} · {SHORT_USE[hud.inv[hud.sel]?.kind ?? hud.inv[0].kind] ?? 'ЛКМ — применить'}
+                    </div>
+                  )}
+                  {hud.trapCaught && (
+                    <div className="grid w-[min(88vw,360px)] gap-1 rounded-xl border-2 border-ink bg-linen px-3 py-1.5 text-ink">
+                      <p className="text-center text-[11px] font-bold uppercase text-jam">Капкан! Зажми ЛКМ, наведясь на него</p>
+                      <div className="h-3 w-full overflow-hidden rounded-full border-2 border-ink bg-white">
+                        <div className="h-full bg-grass" style={{ width: `${Math.min(100, hud.trapProgress * 100)}%` }} />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* низ: реплики, сообщения, выносливость, инвентарь */}
-              <div className="absolute inset-x-0 bottom-3 grid justify-items-center gap-2 px-3 sm:bottom-4">
+              <div className={`absolute inset-x-0 bottom-3 grid justify-items-center gap-2 px-3 sm:bottom-4 ${touch ? 'hidden' : ''}`}>
                 {!touch && hud.sub && playing && !hud.trapCaught && (
                   <div className="toast max-w-[min(92vw,640px)] rounded-xl border-2 border-ink bg-jam px-4 py-1.5 text-center font-hand text-[1.35rem] leading-tight text-linen shadow-[3px_3px_0_#3a1e24]">
                     <span className="mr-1.5 text-sm font-bold uppercase tracking-wider opacity-80" style={{ fontFamily: 'var(--font-sans)' }}>Бабуля:</span>«{hud.sub}»
@@ -506,7 +574,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
                   </div>
                   <span className="hud-text text-[10px] font-bold uppercase tracking-wider">бег</span>
                 </div>
-                <div className={`sticker flex relative z-30 min-h-[52px] min-w-[220px] max-w-[94vw] flex-wrap items-center justify-center gap-1.5 px-2 py-1.5 text-ink ${touch ? 'max-sm:mb-44' : ''}`}>
+                <div className={`sticker flex relative z-30 min-h-[52px] min-w-[220px] max-w-[94vw] flex-wrap items-center justify-center gap-1.5 px-2 py-1.5 text-ink`}>
                   {hud.inv.length === 0 && !touch && <span className="px-3 text-xs font-medium text-ink-soft">Карманы пусты — 1–9 и колесо выбирают слот</span>}
                   {hud.inv.map((it, i) => (
                     <button key={it.kind} type="button" className={`pointer-events-auto relative grid size-10 place-items-center rounded-lg border-2 text-ink ${i === hud.sel ? 'border-jam bg-sun shadow-[0_0_0_2px_#fbf3e0]' : 'border-ink/25 bg-white/70'} ${it.kind === 'crossbow' && hud.reload > 0 ? 'opacity-60' : ''}`} title={ITEM_INFO[it.kind].name} onClick={() => game.selectSlot(i)}>
@@ -516,7 +584,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
                     </button>
                   ))}
                 </div>
-                {hud.inv.length > 0 && <div className="rounded-full border-2 border-ink bg-linen/90 px-3 py-0.5 text-xs font-bold text-ink">В руке: {ITEM_INFO[hud.inv[hud.sel]?.kind ?? hud.inv[0].kind].name} · {SHORT_USE[hud.inv[hud.sel]?.kind ?? hud.inv[0].kind] ?? 'ЛКМ — применить'}{hud.inv[hud.sel]?.kind === 'crossbow' ? ` (болтов: ${hud.bolts})` : ''}</div>}
+                {hud.inv.length > 0 && <div className="rounded-full border-2 border-ink bg-linen/90 px-3 py-0.5 text-xs font-bold text-ink">В руке: {ITEM_INFO[hud.inv[hud.sel]?.kind ?? hud.inv[0].kind].name} · {SHORT_USE[hud.inv[hud.sel]?.kind ?? hud.inv[0].kind] ?? 'ЛКМ — применить'}{hud.inv[hud.sel]?.kind === 'crossbow' ? ` (болтов: ${hud.bolts})` : hud.inv[hud.sel]?.kind === 'flaregun' ? ` (ракет: ${hud.flares})` : ''}</div>}
                 {hud.trapCaught && (
                   <div className="grid w-[min(88vw,420px)] justify-items-center gap-1 rounded-xl border-2 border-ink bg-linen px-4 py-2 text-ink shadow-[3px_3px_0_#3a1e24]">
                     {!touch && <p className="text-center text-sm font-bold uppercase text-jam">Ты в капкане! Наведись на него и зажми ЛКМ</p>}
@@ -545,13 +613,13 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
           {ph === 'intro' && (
             <Overlay>
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink-soft">v{hud.version} · {diff.name} · {hud.sizeName} · сид {hud.seed}</p>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink-soft">{settings.part===2?'ЧАСТЬ 2 · ЛЕСНОЙ ОСОБНЯК':`v${hud.version}`} · {diff.name} · {hud.sizeName} · сид {hud.seed}</p>
                 <h2 className="title-jam mt-1 text-6xl">{hud.dark ? 'Ночь 1' : 'День 1'}</h2>
               </div>
               <p className="font-hand text-[1.35rem] leading-snug">
-                {hud.granny
-                  ? 'Ты приехал к бабуле «на выходные». Это было в мае. На окнах решётки, входная дверь заколочена, а бабуля ходит по дому со скалкой и очень хочет, чтобы ты поел.'
-                  : 'Бабуля ушла на рынок и заперла тебя в доме. Времени сколько угодно: исследуй этажи, тайники и подвал — и найди, как выбраться.'}
+                {settings.part===2
+                  ? 'Ты очнулся в своей комнате лесного особняка. Снаружи — густой лес, внутри — тайные двери, ловушки и пять путей побега. Бабка всё ещё здесь.'
+                  : hud.granny ? 'Ты приехал к бабуле «на выходные». Это было в мае. На окнах решётки, входная дверь заколочена, а бабуля ходит по дому со скалкой и очень хочет, чтобы ты поел.' : 'Бабуля ушла на рынок и заперла тебя в доме. Времени сколько угодно: исследуй этажи, тайники и подвал — и найди, как выбраться.'}
               </p>
               <div>
                 <p className="mb-1.5 text-sm"><b>Пути побега</b> — хватит любого одного. Ты сейчас: <b>{hud.level}</b>.</p>
@@ -563,8 +631,8 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
                 {hud.grandpa && <li><b>В доме есть дед:</b> он медленнее бабки и глухой, но зоркий и стреляет из дробовика. Прячься за стенами, дверями и мебелью!</li>}
                 <li><b>В руке — выбранный слот</b> (цифры или колесо). Ключи и инструменты применяются на <b>ЛКМ</b> по замку, двери, люку или сундуку. Пирожок, варенье и арбалет — на <b>ПКМ</b>.</li>
                 <li><b>Капканы:</b> зажми ЛКМ, наведясь на капкан. В люк в стене пролезай присев (<b>C</b>).{hud.version === '1.2' && hud.diffName === 'Кошмар' && hud.granny ? ' Осторожно: на Кошмаре в v1.2 Бабуля тоже пролезает через люки!' : ''}</li>
-                {hud.version !== '1.0' && <li>Если прицел стал красным без подписи — исследуй это место. В доме и во дворе много неожиданных находок.</li>}
-                {hud.version === '1.2' && <li><b>Новое в v1.2:</b> во дворе пёс (отвлекай <b>банкой варенья</b> на ПКМ); в темнице один из факелов открывает комнату с <b>сейфом</b> (ищи листочек с паролем — он остаётся лежать на месте!); один кирпич в стене темницы чуть отличается — нажми на него и найди люк в <b>канализацию</b> с плотом!</li>}
+                {settings.part===1 && hud.version !== '1.0' && <li>Если прицел стал красным без подписи — исследуй это место. В доме и во дворе много неожиданных находок.</li>}
+                {settings.part===1 && hud.version === '1.2' && <li><b>Новое в v1.2:</b> во дворе пёс (отвлекай <b>банкой варенья</b> на ПКМ); в темнице один из факелов открывает комнату с <b>сейфом</b> (ищи листочек с паролем — он остаётся лежать на месте!); один кирпич в стене темницы чуть отличается — нажми на него и найди люк в <b>канализацию</b> с плотом!</li>}
                 {hud.dark && <li><b>Кромешная темнота:</b> фонарик включается на <kbd className="rounded border-2 border-ink bg-white px-1 text-xs font-bold">F</kbd>.{hud.granny ? ' Выключишь — тебя труднее заметить.' : ''}</li>}
               </ul>
               <button type="button" className="btn btn-jam !min-h-[52px] text-lg" onClick={() => game.begin()}>Встать с кровати</button>
@@ -572,6 +640,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
             </Overlay>
           )}
 
+          {guide && <Codex part={settings.part} onClose={()=>setGuide(false)}/>}
           {ph === 'safe' && <SafeModal game={game} hasNote={hud.hasSafeNote} />}
 
           {ph === 'note' && <NoteModal game={game} code={game.safeCode} />}
@@ -584,6 +653,7 @@ export default function GameView({ settings, onSettings, onMenu, onRestart }: Pr
                 <button type="button" className="btn !min-h-[36px] shrink-0 !px-3 text-xs" onClick={copySeed}>{copied ? 'Скопировано' : 'Копировать'}</button>
               </div>
               <RouteList hud={hud} big />
+              <button type="button" className="btn text-sm" onClick={()=>setGuide(true)}>Справочник: предметы, секреты и ловушки</button>
               <SettingsFields settings={settings} onChange={onSettings} inGame />
               <div className="grid gap-2 sm:grid-cols-3">
                 <button type="button" className="btn btn-jam sm:col-span-3" onClick={() => game.resume()}>Продолжить</button>
